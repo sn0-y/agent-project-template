@@ -16,4 +16,4 @@ body:
     validations: {required: true}
   - type: textarea
     id: consequences
-    attributes: {label: Consequences, description: What changes, good and bad.}
+    attributes: {label: Consequences, description: 'What changes, good and bad.'}
