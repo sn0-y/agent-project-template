@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # Ready and claimed tasks, open PRs with their checks, and recent verification outcomes.
 set -eu
+# A blank review.bot makes agents skip a bot that is in fact reviewing.
+if [[ -z $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("review",{}).get("bot",""))' "$(dirname "$0")/../project.json") ]]; then
+  bots=$(gh api 'repos/{owner}/{repo}/issues/comments?sort=created&direction=desc&per_page=100' \
+    --jq '[.[] | select(.user.type=="Bot" and (.html_url|contains("/pull/"))) | .user.login] | unique | join(", ")' 2>/dev/null || true)
+  [[ -z $bots ]] || echo "WARNING: review.bot is blank, but these bots comment on pull requests: $bots. Ask the owner which one reviews."
+fi
 milestone=$(gh api 'repos/{owner}/{repo}/milestones?state=open&sort=due_on&direction=asc' --jq '.[0].title // empty' 2>/dev/null || true)
-echo "Open milestone: ${milestone:-none (Define or Plan phase)}"
+echo "Open milestone: ${milestone:-none (before Plan)}"
 echo "-- ready tasks"
 gh issue list --label task --search "is:open -is:blocked -label:needs-owner -label:in-progress${milestone:+ milestone:\"$milestone\"}" --limit 100
 echo "-- in progress"

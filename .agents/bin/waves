@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Print the open milestone's tasks as waves that can run side by side.
+
+Usage: waves [MILESTONE]      (defaults to the open milestone due first)
+A task joins the first wave after everything that blocks it, unless it shares a main file with a
+task already there or the wave is full (workspace.max_sessions). Read-only.
+"""
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from agentlib import die, load  # noqa: E402
+
+QUERY = """query($owner:String!,$repo:String!,$endCursor:String){repository(owner:$owner,name:$repo){
+issues(first:100,after:$endCursor,states:OPEN,labels:["task"]){pageInfo{hasNextPage endCursor}
+nodes{number title url body milestone{title} labels(first:30){nodes{name}}
+blockedBy(first:50){nodes{number state}}}}}}"""
+
+
+def gh(*args):
+    result = subprocess.run(["gh", *args], text=True, capture_output=True)
+    if result.returncode:
+        die(f"gh {args[0]} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def main_files(body):
+    """Paths under a "Main files" heading (issue form) or after "**Main files:**"; None if absent."""
+    match = re.search(r"(?ims)^#+\s*Main files\s*$(.*?)(?=^#+\s|\Z)", body)
+    match = match or re.search(r"(?is)\*\*Main files:?\*\*:?(.*?)(?=\n\s*\n|\n\*\*|\Z)", body)
+    if not match:
+        return None
+    text = match.group(1).strip()
+    files = []
+    for part in re.split(r"[\n,]+", text):
+        # "the test in `a.ts`" names a.ts; a part without backticks is a path itself.
+        files += re.findall(r"`([^`]+)`", part) or [re.sub(r"^[-*]\s+", "", part.strip())]
+    files = [f.strip().removeprefix("./") for f in files]
+    return [f for f in files if f and f.lower().rstrip(".") not in {"none", "_no response_"}]
+
+
+def overlap(a, b):
+    def inside(x, y):
+        return x == y or x.startswith(y.rstrip("/") + "/")
+    return any(inside(x.rstrip("/"), y.rstrip("/")) or inside(y.rstrip("/"), x.rstrip("/")) for x in a for y in b)
+
+
+def plan(tasks, limit):
+    """tasks: {number: {"blockers": [open issue numbers], "files": [...] or None, "gate": bool}}.
+
+    Returns (waves, stuck): lists of numbers per wave, and {number: blockers} that never clear here.
+    """
+    placed, waves, left = {}, [], sorted(tasks)
+    while left:
+        # Gate tasks go last among those that are free, so they don't take a build task's place.
+        free = [n for n in left if all(b in placed for b in tasks[n]["blockers"])]
+        if not free:
+            break
+        n = min(free, key=lambda n: (max((placed[b] + 1 for b in tasks[n]["blockers"]), default=0),
+                                     tasks[n]["gate"], n))
+        wave = max((placed[b] + 1 for b in tasks[n]["blockers"]), default=0)
+        while wave < len(waves) and (len(waves[wave]) >= limit or any(
+                overlap(tasks[n]["files"] or [], tasks[m]["files"] or []) for m in waves[wave])):
+            wave += 1
+        if wave == len(waves):
+            waves.append([])
+        waves[wave].append(n)
+        placed[n] = wave
+        left.remove(n)
+    return waves, {n: [b for b in tasks[n]["blockers"] if b not in placed] for n in left}
+
+
+def main(argv):
+    if argv[:1] and argv[0].startswith("-"):
+        die(__doc__)
+    limit = max(1, load().get("workspace", {}).get("max_sessions", 3))
+    title = argv[0] if argv else gh("api", "repos/{owner}/{repo}/milestones?state=open&sort=due_on&direction=asc",
+                                    "--jq", '.[0].title // ""').strip()
+    if not title:
+        die("No open milestone. Tasks and waves come in Plan, after the spec is frozen and the design approved.")
+    pages = gh("api", "graphql", "--paginate", "-F", "owner={owner}", "-F", "repo={repo}", "-f", f"query={QUERY}",
+               "--jq", ".data.repository.issues.nodes[]")
+    issues = {i["number"]: i for i in map(json.loads, pages.splitlines())
+              if (i["milestone"] or {}).get("title") == title}
+    tasks = {}
+    for number, issue in issues.items():
+        issue["names"] = {label["name"] for label in issue["labels"]["nodes"]}
+        tasks[number] = {"files": main_files(issue["body"] or ""), "gate": "gate" in issue["names"],
+                         "blockers": [b["number"] for b in issue["blockedBy"]["nodes"] if b["state"] == "OPEN"]}
+    if not tasks:
+        print(f"No open tasks in {title}.")
+        return
+    waves, stuck = plan(tasks, limit)
+
+    def row(wave, n):
+        names = issues[n]["names"]
+        files = tasks[n]["files"]
+        status = ("Needs the owner" if "needs-owner" in names else "In progress" if "in-progress" in names
+                  else "Ready" if not tasks[n]["blockers"]
+                  else "Waits for " + ", ".join(f"#{b}" for b in tasks[n]["blockers"]))
+        shown = "Not listed" if files is None else ", ".join(f"`{f}`" for f in files) or "None"
+        name = issues[n]["title"].replace("|", "\\|")
+        print(f"| {wave} | [#{n}]({issues[n]['url']}) {name} | {shown} | {status} |")
+
+    print(f"**{title}**: start a wave when the one before it has merged. At most {limit} sessions at once.\n")
+    print("| Wave | Issue | Main files | Status |\n| --- | --- | --- | --- |")
+    for index, wave in enumerate(waves, 1):
+        for n in wave:
+            row(index, n)
+    for n in stuck:
+        row("–", n)
+    if stuck:
+        print("\nTasks without a wave wait for an open issue that is outside this milestone, isn't a task, or waits for them.")
+    unknown = [f"#{n}" for n in tasks if tasks[n]["files"] is None]
+    if unknown:
+        print(f"\nNo Main files on {', '.join(unknown)}: check them for overlap by hand.")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
