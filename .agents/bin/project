@@ -198,7 +198,7 @@ def context(cfg):
         "ui_widths": ", ".join(str(w) for w in ui.get("widths", [])),
         "ui_browsers": " and ".join(ui.get("browsers", ["Chromium"])),
         "max_sessions": cfg.get("workspace", {}).get("max_sessions", 3),
-        "review_bot": review.get("bot", ""), "review_rerun": review.get("rerun", ""),
+        "review_bot": "" if review.get("bot") == "none" else review.get("bot", ""), "review_rerun": review.get("rerun", ""),
         "usage_command": usage.get("command", "npx -y cclimits@latest"),
         "usage_limit": usage.get("limit", 80),
         "has_services": bool(cfg.get("services", {}).get("compose_file")),
@@ -355,14 +355,14 @@ def init(args):
         "Review bot login that comments on PRs ('none' for human review only)", "qodo-code-review[bot]", interactive)
     if not bot.strip():
         die("Name the review bot, or say 'none' for human review only.")
-    bot = "" if bot.strip().lower() == "none" else bot.strip()
+    bot = "none" if bot.strip().lower() == "none" else bot.strip()
     branch = git_default_branch()
 
     preset = PRESETS[stack]
     cfg = {
         "name": name, "slug": slug, "repo": git_repo(), "default_branch": branch, "stack": stack,
         "owner_operations": "migration generation and execution outside disposable tests, live credentials and "
-                            "third-party accounts, approvals, releases and merges",
+                            "third-party accounts, approvals, releases, and merges except a PR they tell you to merge",
         "checks": preset["checks"],
         "ci": {"setup": preset["ci"]},
         "services": {"compose_file": compose, "env": {}, "setup": []},
@@ -386,12 +386,15 @@ def init(args):
     else:
         print("No GitHub remote yet. Push, then run .agents/bin/project github.")
     print(f"""
-Set up: stack {stack} · UI {"yes" if ui else "no"} · services {compose or "none"} · review bot {bot or "none: the owner reviews"}
+Set up: stack {stack} · UI {"yes" if ui else "no"} · services {compose or "none"} · review bot {"none, the owner reviews" if bot == "none" else bot}
 Owner: check that line. Fix a wrong value in .agents/project.json and run .agents/bin/project render.
 
 Next:
-  1. Review the changes, then commit and push this bootstrap commit to {branch}.
-     It holds the setup only, no requirements or design. It is the only direct push: after it, add a ruleset that requires pull requests
+  1. Git history keeps every name, starting with this commit. If a client or product name must
+     stay out of the repo, check the project name, README.md and the repo name first.
+     Then review the changes, and commit and push this bootstrap commit to {branch}.
+     It holds the setup only, no requirements or design. It is the only direct push:
+     after it, add a ruleset that requires pull requests
      and the "verify (fast)" and "verify (full)" checks (see .agents/README.md).
   2. Run .agents/bin/project github if it was skipped, then .agents/bin/owner-check.
   3. Start the first session from a linked worktree:

@@ -50,7 +50,7 @@ The single place that makes the workflow fit a stack. After editing it run
 | `guard.deny[]` | `pattern`, `reason`, `example` for commands agents may not run. `test-hooks` asserts every example is refused |
 | `guard.protected_paths[]` | Regexes for owner-only files the commit hook refuses (migrations, generated clients) |
 | `ui` | `enabled` adds the `-ui-check` skill; `paths`, `widths`, `browsers` (the only ones checked) |
-| `review` | `bot` login that reviews PRs (blank: human or fresh-session review; `status` warns if a bot comments anyway), `rerun` comment |
+| `review` | `bot` login that reviews PRs (`none`: human or fresh-session review; blank: undecided, and `status` warns if a bot comments), `rerun` comment |
 | `usage` | Quota command and session limit percent |
 
 Example services block for Postgres:

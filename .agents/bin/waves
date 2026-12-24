@@ -17,7 +17,7 @@ from agentlib import die, load  # noqa: E402
 QUERY = """query($owner:String!,$repo:String!,$endCursor:String){repository(owner:$owner,name:$repo){
 issues(first:100,after:$endCursor,states:OPEN,labels:["task"]){pageInfo{hasNextPage endCursor}
 nodes{number title url body milestone{title} labels(first:30){nodes{name}}
-blockedBy(first:50){nodes{number state}}}}}}"""
+blockedBy(first:100){pageInfo{hasNextPage} nodes{number state}}}}}}"""
 
 
 def gh(*args):
@@ -73,6 +73,13 @@ def plan(tasks, limit):
     return waves, {n: [b for b in tasks[n]["blockers"] if b not in placed] for n in left}
 
 
+def open_blockers(issue):
+    """Open issues blocking this one. Refuses a partial list: it could start a task too early."""
+    if issue["blockedBy"]["pageInfo"]["hasNextPage"]:
+        die(f"#{issue['number']} has more than 100 blockers. Split it before planning waves.")
+    return [b["number"] for b in issue["blockedBy"]["nodes"] if b["state"] == "OPEN"]
+
+
 def main(argv):
     if argv[:1] and argv[0].startswith("-"):
         die(__doc__)
@@ -89,7 +96,7 @@ def main(argv):
     for number, issue in issues.items():
         issue["names"] = {label["name"] for label in issue["labels"]["nodes"]}
         tasks[number] = {"files": main_files(issue["body"] or ""), "gate": "gate" in issue["names"],
-                         "blockers": [b["number"] for b in issue["blockedBy"]["nodes"] if b["state"] == "OPEN"]}
+                         "blockers": open_blockers(issue)}
     if not tasks:
         print(f"No open tasks in {title}.")
         return

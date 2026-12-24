@@ -28,6 +28,12 @@ import importlib.machinery, importlib.util, sys
 sys.dont_write_bytecode = True
 loader = importlib.machinery.SourceFileLoader("waves", ".agents/bin/waves")
 waves = importlib.util.module_from_spec(importlib.util.spec_from_loader("waves", loader)); loader.exec_module(waves)
+def linked(count, more): return {"number": 1, "blockedBy": {"pageInfo": {"hasNextPage": more},
+    "nodes": [{"number": n, "state": "OPEN"} for n in range(count)]}}
+assert len(waves.open_blockers(linked(60, False))) == 60
+try: waves.open_blockers(linked(100, True))
+except SystemExit: pass
+else: raise AssertionError("a partial blocker list must be refused")
 def task(blockers=(), files=(), gate=False): return {"blockers": list(blockers), "files": files, "gate": gate}
 # Blockers order the waves, shared files and a full wave push a task on, and outside blockers are reported.
 assert waves.plan({1: task(), 2: task([1]), 3: task([1]), 4: task([2, 3], gate=True)}, 3) == ([[1], [2, 3], [4]], {})

@@ -32,7 +32,8 @@ that an agent shouldn't guess. Then it:
   Claude Code, Codex and Antigravity, and `.github/workflows/verify.yml`
 - creates the GitHub labels, a pinned **Build gate** issue and an **Intake** issue
 
-Then commit and push that bootstrap commit, protect the default branch (see
+If a client or product name must stay out of the repo, check the project and repo names now: Git
+history keeps them. Then commit and push that bootstrap commit, protect the default branch (see
 [.agents/README.md](.agents/README.md#owner-controls)) and start the first agent session
 from a worktree:
 
