@@ -116,7 +116,7 @@ Thick border: client sign-off on the Full track. Agents run phases 0–3 with th
 
 ### 0 · Intake
 Decide whether it is worth doing now, which track, and how much time it deserves.
-**Do:** draft the Intake issue (problem, for whom, why now, track, appetite or none, priority against other projects, out of scope). Ask the owner the setup questions there too: which review bot is installed, which browsers and devices count, what the owner must supply, and whether any names must stay out of the repo. Ask that last one before committing any text, because Git history keeps it, and get the names themselves in private.
+**Do:** draft the Intake issue (problem, for whom, why now, track, appetite or none, priority against other projects, out of scope). Ask the owner the setup questions there too: which review bot is installed, which browsers and devices count, what the owner must supply, and whether any names must stay out of the repo. `init` raises the names before the first commit; ask again here before committing any project text, because Git history keeps it, and get the names themselves in private.
 **Not yet:** no requirements, design, milestones or tasks.
 **Gate:** the owner comments go. Otherwise the issue is closed as not planned and stays as an idea.
 
@@ -165,7 +165,7 @@ Keep it running and feed new work back through the spec.
 4. **Verify.** `.agents/bin/workspace fast` before every commit (the pre-commit hook enforces it), plus the surface checklist in the verify skill. UI changes also get a real-browser check. Results are PASS, FAIL, BLOCKED or NOT RUN, never "should work".
 5. **Deliver.** Commit with `(#issue)`, push, open a PR to the default branch with the evidence table. `Closes #n` only when every criterion has evidence.
 6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; fix or explain each finding; defer only into linked `finding` issues. A PR isn't handed over while either is still running.
-7. **Merge.** The owner reviews and merges. An agent merges only when the owner says so for that PR, and only once checks and review are done. CI runs both gates again on the default branch, because PRs that pass alone can fail together.
+7. **Merge.** The owner reviews and merges. An agent merges only when the owner says so for that PR, and only once checks and review are done. CI runs the integration gate again on the default branch, because PRs that pass alone can fail together.
 8. **Pause.** Unfinished work gets a Handoff comment before the session ends.
 
 ## Definition of Done and task rules
