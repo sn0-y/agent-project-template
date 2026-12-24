@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: input
     id: requirement
-    attributes: {label: Requirement ID, description: The criterion it breaks, or "none" if the spec needs a new one.}
+    attributes: {label: Requirement ID, description: 'The criterion it breaks, or "none" if the spec needs a new one.'}
   - type: textarea
     id: steps
     attributes: {label: Steps to reproduce}
