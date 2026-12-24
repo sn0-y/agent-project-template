@@ -9,7 +9,7 @@ description: Checks screens in a real browser across widths, themes, keyboard an
 
 Look at the running page. Reading the code or passing a build is not evidence for these checks.
 
-**Set up.** Run the app on a free local port with a separate browser profile. Use whichever browser tool you have. Without a live backend, intercept requests in the browser and answer with the shapes in `docs/design.md`; keep that code out of the app.
+**Set up.** Run the app on a free local port with a separate browser profile. Use whichever browser tool you have. Check in {{ui_browsers}}: that is the owner's choice, so don't list other browsers or devices as gaps. Without a live backend, intercept requests in the browser and answer with the shapes in `docs/design.md`; keep that code out of the app.
 
 **Matrix.** For each changed screen:
 

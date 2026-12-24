@@ -11,6 +11,6 @@ description: Close a milestone, prepare a release and run the retro. Use when th
 
 **Cool-down.** 1–2 days of small fixes, tidying and docs only. No new features.
 
-**Retro.** Open a retro issue: what worked, what didn't, counts of review findings, reopenings, owner interventions and setup failures, and elapsed time and usage per comparable task within one provider. Propose at most a few method changes. Method changes land in PROJECT_METHOD.md only from a retro. Then Define the next milestone.
+**Retro.** Open a retro issue: what worked, what didn't, counts of review findings, reopenings, owner interventions and setup failures, and elapsed time and usage per comparable task within one provider. Propose at most a few method changes, and carry those that aren't specific to this project back to the template. Method changes land in PROJECT_METHOD.md only from a retro. Then Define the next milestone.
 
 {{keep}}

@@ -1,6 +1,6 @@
 # Project Method
 
-_Version 2 · 2026-12-21 · Maintainer: [@sn0-y](https://github.com/sn0-y) · Changes only through a retro_
+_Version 3 · 2026-12-24 · Maintainer: [@sn0-y](https://github.com/sn0-y) · Changes only through a retro_
 
 One method from idea to maintenance for every project, personal or client, built to be run by
 the owner together with AI coding agents (Claude Code, Codex, Antigravity and others). The order
@@ -26,12 +26,12 @@ and the gates stay fixed; only the depth changes with project size.
 
 - **The spec is the source of truth.** Requirements are written before code. If code and spec disagree, the code gets fixed, or the spec is changed first on purpose.
 - **GitHub tracks everything, the repo defines everything.** Intake, plans, tasks, claims, decisions in progress, sign-offs, handoffs, releases and retros live on GitHub. What the product *is* (spec, design, accepted decisions, agent instructions) lives as markdown in the repo, so any tool reads it without extra access.
-- **Fixed time, variable scope.** Every milestone has an appetite and a due date. When time runs out, scope is cut; the date never moves.
-- **One phase at a time.** A phase ends only when its gate is met.
+- **Fixed time, variable scope.** A milestone has an appetite and a due date; when time runs out, scope is cut and the date never moves. The owner may choose no appetite at Intake. Then there are no dates, but the spec still names a cut order.
+- **One phase at a time.** A phase ends only when its gate is met, and the session stops there for the owner. Nothing from a later phase is written early: a plan built on unanswered questions gets redone.
 - **Small, visible progress.** Tasks take a day or less and ship as reviewed pull requests.
 - **Evidence over claims.** A criterion is met when a test or a recorded observation shows it. Passing checks show the code holds together, not that a requirement is met.
 - **Agents propose, the owner decides.** Agents draft, implement, verify and review; approvals, merges, releases and anything live stay with the owner.
-- **New ideas go to the backlog.** They never enter the current milestone.
+- **New ideas go to the backlog.** Only the owner can pull one into the open milestone, and then it follows [scope changes](#4--build).
 - **Improve the method, not mid-project.** Changes to this document happen at the retro.
 
 ## Where things live
@@ -42,13 +42,14 @@ and the gates stay fixed; only the depth changes with project size.
 | Spec: FR/NFR, EARS criteria, out of scope, clarify log | `docs/requirements.md` (Lite: README) | 1 · Define |
 | Clarify questions and owner answers | Intake issue comments, then the clarify log | 1 · Define |
 | Client sign-off | Intake issue comment linking the merged spec | 1 · Define |
-| Plan: increments, appetites, due dates | GitHub milestones and epic issues | 2 · Plan |
-| Tasks with criteria and dependencies | `task` sub-issues with native blocked-by links | 2 · Plan |
-| Current scope and phase | Pinned **Build gate** issue | 2 · Plan onward |
-| Architecture, data model, interfaces | `docs/design.md` | 3 · Design |
-| Decisions being discussed | `decision` issues | 3 · Design onward |
+| Architecture, data model, interfaces | `docs/design.md` | 2 · Design |
+| Approved look and feel (projects with a UI) | A prototype in `docs/`, linked from `docs/design.md` | 2 · Design |
+| Decisions being discussed | `decision` issues | 2 · Design onward |
 | Accepted decisions (binding for agents) | `docs/decisions/ADR-NNN-*.md` | On acceptance |
-| Stack, checks, services, guards | `.agents/project.json` | 3 · Design |
+| Stack, checks, services, guards | `.agents/project.json` | 2 · Design |
+| Plan: increments, appetites, due dates | GitHub milestones and epic issues | 3 · Plan |
+| Tasks with criteria, main files and dependencies | `task` sub-issues with native blocked-by links | 3 · Plan |
+| Current phase, scope, waves and method exceptions | Pinned **Build gate** issue | 0 · Intake onward |
 | Claims, progress, evidence, handoffs | Issue comments | 4 · Build |
 | Code review and findings | Pull requests; deferred ones as `finding` issues | 4 · Build |
 | Changelog and handover notes | GitHub releases | 5 · Release |
@@ -70,6 +71,7 @@ No `plan.md`, `next-session.md`, `CHANGELOG.md` or `retro.md`: their GitHub equi
 | **Cool-down** | 1–2 days after a release for small fixes, tidying and planning, with no new features. |
 | **ADR** | Architecture Decision Record: one file per hard-to-reverse decision with context, options, choice and consequences. |
 | **Build gate** | The pinned issue naming the phase, the open milestone and the frozen spec revision. Sessions only build what it allows. |
+| **Wave** | Tasks that can run at the same time: nothing blocks them and their main files don't overlap. `.agents/bin/waves` prints the table. |
 | **Task gate / integration gate** | The fast checks run before every commit, and the full checks (whole suite, build, acceptance) run on PRs and gate tasks. |
 | **Linked worktree** | A separate checkout of the same repo (`git worktree`). Each session works in its own, with its own test services. |
 | **Handoff** | An issue comment that lets the next session start cold: state, decisions, reading order, next step. |
@@ -80,7 +82,7 @@ No `plan.md`, `next-session.md`, `CHANGELOG.md` or `retro.md`: their GitHub equi
 | --- | --- | --- |
 | **Owner** | Decides go/no-go, answers clarify questions, accepts decisions, signs off, merges, tags, deploys, runs migrations and live checks | Lets an unreviewed change reach the default branch |
 | **Integrator** | One designated session or person: creates milestones and issues, updates the Build gate, owns shared contracts, dependencies, lockfiles and root docs, runs gate tasks | Changes scope without the owner |
-| **Agent session** | Claims one ready task, implements it in its own worktree, verifies, opens a PR, resolves review | Merges, pushes to the default branch, touches live services or secrets |
+| **Agent session** | Claims one ready task, implements it in its own worktree, verifies, opens a PR, resolves review | Merges without the owner's word for that PR, pushes to the default branch, touches live services or secrets |
 | **Reviewer** | A review bot and/or an independent session: reviews every PR diff | Approves its own author's work |
 
 ## Tracks
@@ -91,16 +93,16 @@ All seven phases run on both tracks in the same order; the track changes the dep
 
 | Track | Appetite | Paperwork limit (phases 0–3) | Sign-offs |
 | --- | --- | --- | --- |
-| Lite | Whole project: 5 days or less | Under 1 hour | None |
-| Full | Each milestone: 1–2 weeks | At most 1 day, excluding client wait time | After Define and after Release |
+| Lite | Whole project: 5 days or less, or none | Under 1 hour, excluding a prototype | None |
+| Full | Each milestone: 1–2 weeks, or none | At most 1 day, excluding a prototype and client wait time | After Define and after Release |
 
 ## Phases
 
 ```mermaid
 flowchart LR
     P0["0 · Intake<br/><i>owner says go</i>"] --> P1["1 · Define<br/><i>spec clarified and frozen</i>"]
-    P1 --> P2["2 · Plan<br/><i>milestones and tasks on GitHub</i>"]
-    P2 --> P3["3 · Design<br/><i>decisions recorded, checks set</i>"]
+    P1 --> P2["2 · Design<br/><i>decisions accepted, prototype approved</i>"]
+    P2 --> P3["3 · Plan<br/><i>milestones, tasks and waves on GitHub</i>"]
     P3 --> P4["4 · Build<br/><i>criteria pass, PRs merged</i>"]
     P4 -- next milestone --> P4
     P4 --> P5["5 · Release<br/><i>runs unattended</i>"]
@@ -114,26 +116,33 @@ Thick border: client sign-off on the Full track. Agents run phases 0–3 with th
 
 ### 0 · Intake
 Decide whether it is worth doing now, which track, and how much time it deserves.
-**Do:** fill the Intake issue (problem, for whom, why now, track, appetite, out of scope).
+**Do:** draft the Intake issue (problem, for whom, why now, track, appetite or none, priority against other projects, out of scope). Ask the owner the setup questions there too: which review bot is installed, which browsers and devices count, what the owner must supply, and whether any names must stay out of the repo. Ask that last one before committing any text, because Git history keeps it, and get the names themselves in private.
+**Not yet:** no requirements, design, milestones or tasks.
 **Gate:** the owner comments go. Otherwise the issue is closed as not planned and stays as an idea.
 
 ### 1 · Define
 Write what v1 must do as testable criteria, and what it will not do.
 **Do:** write Musts (Full: also Shoulds and Coulds) as EARS criteria with FR/NFR IDs, and Out of scope. Run the clarify pass and post its questions as one numbered Intake comment; record each owner answer in the clarify log. Freeze the spec with a merged PR.
+**Not yet:** no stack, milestones or tasks.
 **Gate:** no open clarify questions; spec frozen. Full: client sign-off comment on the Intake issue linking the merged revision.
 
-### 2 · Plan
-Fit the work to the appetite.
-**Do:** the integrator creates one milestone per increment (appetite in the description, due date set), an epic per increment and `task` sub-issues with requirement IDs, criteria, boundaries and blocked-by links. Musts first; Shoulds and Coulds are what gets cut. Gate tasks (integration, acceptance) depend on everything they verify. Unscheduled ideas are `backlog` issues with no milestone. Record the open milestone in the Build gate.
-**Gate:** every milestone has an appetite and due date; every task takes a day or less, starts with a verb, names its requirement IDs and has criteria.
+### 2 · Design
+Decide how it works, and how it looks and feels, before planning the work.
+**Do:** write `docs/design.md` (Lite: a few bullets in README): architecture, data model, interfaces and errors. Open a `decision` issue for each hard-to-reverse choice, starting with the stack; on owner acceptance label it `accepted`, add the ADR file and close the issue with the link. Set the stack's checks, services and CI steps in `.agents/project.json`, then run `.agents/bin/project render`.
+**With a UI:** ask for sites or apps the owner likes and what they like about them. Build a prototype the owner can click: the main screen and one inner page, at phone and desktop widths, in every theme, with its movement and its answers to presses. The owner approves it before any screen is planned. Changing the look after the build means rebuilding every screen.
+**Not yet:** no milestones or tasks.
+**Gate:** you can explain how it works in 2 minutes, every hard-to-reverse decision has an accepted ADR, and with a UI the owner has approved the prototype.
 
-### 3 · Design
-Decide how it works before writing code.
-**Do:** write `docs/design.md` (Lite: a few bullets in README): architecture, data model, interfaces and errors. Pick the stack and set its checks, services and CI steps in `.agents/project.json`, then run `.agents/bin/project render`. Open a `decision` issue for each hard-to-reverse choice; on owner acceptance label it `accepted`, add the ADR file and close the issue with the link.
-**Gate:** you can explain how it works in 2 minutes, every hard-to-reverse decision has an accepted ADR, and the task gate runs real checks.
+### 3 · Plan
+Fit the work to the appetite, and order it so agents can work side by side.
+**Do:** the integrator creates one milestone per release (appetite in the description and due date set, unless there is none), an epic per increment and `task` sub-issues with requirement IDs, criteria, main files, boundaries and blocked-by links. Musts first; Shoulds and Coulds are what gets cut. Gate tasks (integration, acceptance) depend on everything they verify. Unscheduled ideas are `backlog` issues with no milestone. Record the open milestone in the Build gate.
+**Order:** the scaffold comes first and proves that both gates run real checks. Shared parts such as the layout, contracts and loaders come next, then the tasks that only use them. If a requirement needs two increments to pass, they belong in one milestone.
+**Owner inputs** (copy, files, accounts) are their own `needs-owner` tasks. They block the final gate task, never the build: agents use placeholders at the final paths, and the gate task checks that none are left.
+**Gate:** every task takes a day or less, starts with a verb, names its requirement IDs and main files and has criteria; the owner approves the table from `.agents/bin/waves`.
 
 ### 4 · Build
 One milestone at a time, inside its appetite. See [the build loop](#the-build-loop).
+**Scope changes:** when the owner pulls new work into the open milestone, the integrator records it on the Build gate as an exception, changes the spec first, prototypes it if it changes the look or feel, adds the tasks, and makes the open gate tasks wait for them so everything is checked once. Then print the waves again.
 **Circuit breaker:** when the due date arrives, cut the remaining Coulds, then Shoulds, and ship what passes. Cut tasks go back to `backlog` with a reason. The date never moves.
 **Gate:** every criterion in the milestone passes and the milestone meets the Definition of Done.
 
@@ -150,13 +159,13 @@ Keep it running and feed new work back through the spec.
 
 ## The build loop
 
-1. **Pick.** Read the Build gate, epic, spec and the latest Handoff. `.agents/bin/status` lists ready tasks in the open milestone. Claim one: label `in-progress` and comment the branch and files you expect to touch.
+1. **Pick.** Read the Build gate, epic, spec and the latest Handoff. `.agents/bin/status` lists ready tasks in the open milestone and `.agents/bin/waves` shows which can run side by side. Claim one: label `in-progress` and comment the branch and files you expect to touch.
 2. **Isolate.** `.agents/bin/workspace new BRANCH PATH` creates a linked worktree from the default branch, installs the git hooks for it and starts its own test services. Run `.agents/bin/workspace fast` as a baseline.
 3. **Build.** Map each criterion to evidence. Reproduce bugs before fixing. Test-first where it fits.
 4. **Verify.** `.agents/bin/workspace fast` before every commit (the pre-commit hook enforces it), plus the surface checklist in the verify skill. UI changes also get a real-browser check. Results are PASS, FAIL, BLOCKED or NOT RUN, never "should work".
 5. **Deliver.** Commit with `(#issue)`, push, open a PR to the default branch with the evidence table. `Closes #n` only when every criterion has evidence.
-6. **Review.** Wait for the review bot or an independent reviewer; fix or explain each finding; defer only into linked `finding` issues. CI runs both gates.
-7. **Merge.** The owner reviews and merges. Agents never merge.
+6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; fix or explain each finding; defer only into linked `finding` issues. A PR isn't handed over while either is still running.
+7. **Merge.** The owner reviews and merges. An agent merges only when the owner says so for that PR, and only once checks and review are done. CI runs both gates again on the default branch, because PRs that pass alone can fail together.
 8. **Pause.** Unfinished work gets a Handoff comment before the session ends.
 
 ## Definition of Done and task rules
@@ -173,7 +182,7 @@ Keep it running and feed new work back through the spec.
 
 - A task fits in a day or less; bigger ones are split.
 - It starts with a verb and names its result and requirement: "Add /ticket close command (FR-03)".
-- It belongs to exactly one milestone and carries its criteria and boundaries.
+- It belongs to exactly one milestone and carries its criteria, main files and boundaries.
 - One session per task, one task per worktree.
 - Ideas that appear mid-build become `backlog` issues.
 
@@ -188,7 +197,7 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 | Phase | AI does | Owner does |
 | --- | --- | --- |
 | Intake, Define | Drafts the brief and EARS criteria, runs the clarify pass | Decides every answer, signs off |
-| Plan, Design | Drafts milestones, tasks, design and decision issues | Accepts decisions, approves the plan |
+| Design, Plan | Drafts the design, decision issues and prototype, then milestones, tasks and waves | Accepts decisions, approves the prototype, then the plan |
 | Build | Implements one task at a time, writes tests from criteria, verifies, reviews | Reviews and merges every PR |
 | Release, Maintain | Drafts release notes and the retro, updates the spec first for changes | Tags, deploys, signs off, agrees method changes |
 
@@ -199,7 +208,10 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 - **Watch usage.** Read it at session start, before starting or delegating a task, and after each review. Stay under the limit (80% of the window by default). Pace the weekly window: weekly percent used divided by percent of the week elapsed should stay at or below one.
 - **One window per session.** Don't start work that won't finish before the window resets; bring anything running to a consistent state first.
 - **Subagents watch it too.** Every brief carries the limit, the current reading and the reset time. Children recheck before large steps and stop at a consistent state.
+- **The owner can waive a limit.** Say so on the issue. It holds for that session only.
 - **Never start cold.** Unfinished work gets a Handoff comment on its issue before the session stops.
+
+**Parallel sessions.** Start a wave only when the one before it has merged. Keep to `workspace.max_sessions` sessions on one machine (3 by default). Checks marked `exclusive`, such as browser suites, run one at a time across worktrees: running them side by side causes timeouts that look like failures.
 
 **Delegation.** Only for many independent tasks where parallelism helps, and only with the same provider. Each child gets its own worktree, issue, criteria, boundaries and usage budget, and leaves uncommitted edits. The parent reviews, verifies and commits.
 
@@ -218,7 +230,10 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 | Perfectionism | Appetite with a circuit breaker; a fixed Definition of Done |
 | Low motivation | Short milestones with visible, merged output |
 | Scope shifting | Build gate; backlog issues; spec changes first |
-| Agents colliding | One claimed task per worktree; integrator owns shared files |
+| Planning too early | One phase at a time; tasks written only after decisions and the prototype are approved |
+| Waiting on the owner | Owner inputs block the final gate, not the build |
+| Wrong setup | The owner answers the setup questions at Intake; `status` reports a review bot the settings don't name |
+| Agents colliding | One claimed task per worktree; waves without shared files; integrator owns shared files |
 | Agents claiming success | PASS/FAIL/BLOCKED/NOT RUN evidence, review on every PR, owner merges |
 | Lost context | Handoff comments; everything in the repo or on GitHub |
 | Process drift | Method changes only at the retro |

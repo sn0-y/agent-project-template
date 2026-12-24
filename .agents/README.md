@@ -39,17 +39,18 @@ The single place that makes the workflow fit a stack. After editing it run
 | --- | --- |
 | `name`, `slug` | Project name and the skill prefix (`<slug>-task`) |
 | `default_branch` | Protected branch; PRs target it, pre-push refuses it |
-| `checks[]` | `name`, `run` (bash; `{base}` is the merge base), `gates` (`fast`, `full`), optional `when_exists` (file that must exist), `when_changed` (regex; fast gate skips when the diff misses it), `needs` (env vars that must be set, else BLOCKED) |
+| `checks[]` | `name`, `run` (bash; `{base}` is the merge base), `gates` (`fast`, `full`), optional `when_exists` (file that must exist), `when_changed` (regex; fast gate skips when the diff misses it), `needs` (env vars that must be set, else BLOCKED), `exclusive` (true for browser suites and other heavy checks: one at a time across this machine's worktrees) |
 | `ci.setup[]` | GitHub Actions steps (`uses`, `with`, `run`, `name`) that install the toolchain |
 | `services.compose_file` | Compose file for per-worktree test services. Host ports are rebound to random `127.0.0.1` ports, `container_name` and restart policies are removed |
 | `services.env` | Env vars for checks. `{service:port}` becomes the mapped host port, `{slot:N}` a port unique to this checkout, `{compose}` the compose command |
 | `services.setup[]` | Commands run after services start, e.g. `{compose} exec -T postgres createdb -U postgres app_test` |
 | `workspace.pass_env` | The only host variables checks inherit |
 | `workspace.env` | Fixed variables for checks |
+| `workspace.max_sessions` | Most agent sessions at once on this machine; caps each wave |
 | `guard.deny[]` | `pattern`, `reason`, `example` for commands agents may not run. `test-hooks` asserts every example is refused |
 | `guard.protected_paths[]` | Regexes for owner-only files the commit hook refuses (migrations, generated clients) |
-| `ui` | `enabled` adds the `-ui-check` skill; `paths`, `widths` |
-| `review` | `bot` login that reviews PRs (blank: human or fresh-session review), `rerun` comment |
+| `ui` | `enabled` adds the `-ui-check` skill; `paths`, `widths`, `browsers` (the only ones checked) |
+| `review` | `bot` login that reviews PRs (blank: human or fresh-session review; `status` warns if a bot comments anyway), `rerun` comment |
 | `usage` | Quota command and session limit percent |
 
 Example services block for Postgres:
@@ -83,6 +84,10 @@ After the bootstrap commit, configure GitHub:
 5. Review past broad command approvals in each agent client.
 
 ## Coordination
+
+`.agents/bin/waves` prints the tasks that can run side by side, wave by wave, from their blocked-by
+links and Main files. Start a wave when the one before it has merged. It only knows the files the
+issues name, so check for shared files they leave out.
 
 `.agents/bin/status` shows the open milestone, ready and claimed tasks, issues waiting on the
 owner, PR conflicts and checks, and recent verification outcomes by attempt. In each retro,

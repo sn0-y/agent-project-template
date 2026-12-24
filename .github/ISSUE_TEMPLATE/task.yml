@@ -22,7 +22,16 @@ body:
       value: "- [ ] WHEN … THE SYSTEM SHALL …"
     validations: {required: true}
   - type: textarea
+    id: files
+    attributes:
+      label: Main files
+      description: One path or folder per line, or "none". Tasks that share one are put in different waves.
+      placeholder: |
+        src/pages/home/
+        src/styles/home.css
+    validations: {required: true}
+  - type: textarea
     id: boundaries
     attributes:
       label: Boundaries
-      description: Files or areas in scope, and what this task must not touch.
+      description: What this task must not touch.

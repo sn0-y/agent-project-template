@@ -6,7 +6,7 @@ for every claim, and GitHub as the single tracker from intake to retro.
 
 It packages two things:
 
-- **[PROJECT_METHOD.md](PROJECT_METHOD.md)**: a seven-phase method (Intake, Define, Plan, Design,
+- **[PROJECT_METHOD.md](PROJECT_METHOD.md)**: a seven-phase method (Intake, Define, Design, Plan,
   Build, Release, Maintain) with gates, EARS requirements, fixed appetites and ADRs, adapted so
   every record lives either in the repo or on GitHub.
 - **An agent workflow generated for your stack**: short skills for each job, hooks for every
@@ -21,7 +21,8 @@ cd my-project
 python3 .agents/bin/project init
 ```
 
-`init` asks a few questions (name, skill prefix, stack, UI, test services, review bot), then:
+Run `init` yourself: it asks a few questions (name, skill prefix, stack, UI, test services, review bot)
+that an agent shouldn't guess. Then it:
 
 - writes `.agents/project.json`, the one file that adapts the workflow to your stack
 - generates the skills in `.agents/skills/` (linked into `.claude/skills/`):
@@ -39,9 +40,19 @@ from a worktree:
 .agents/bin/workspace new define/intake ../my-project-intake
 ```
 
-Ask the agent to use `<prefix>-define` on the Intake issue.
+Ask the agent to use `<prefix>-define` for Intake. Then take the phases one at a time:
 
-Non-interactive: `python3 .agents/bin/project init --yes --name "My Project" --stack python --no-ui`.
+| Phase | The agent stops with | You |
+| --- | --- | --- |
+| Intake | The filled-in issue and setup questions | Answer, then comment go |
+| Define | Clarify questions, then the spec PR | Answer, then merge |
+| Design | Decisions, and a clickable prototype if there is a UI | Accept and approve |
+| Plan | Milestones, tasks and a table of waves | Approve |
+| Build | One pull request per task | Merge, wave by wave |
+
+If tasks appear before you have answered the questions, stop the session: that plan will be redone.
+
+Non-interactive: `python3 .agents/bin/project init --yes --name "My Project" --stack python --no-ui --review-bot none`.
 
 ## Stacks
 
@@ -54,9 +65,9 @@ docs-only commits work from day one. Change anything in `.agents/project.json` a
 ## What a session looks like
 
 1. `<prefix>-usage` reads the quota window; the session stays under the limit and never starts work it cannot finish before reset.
-2. `<prefix>-task` picks a ready issue from the open milestone, claims it on GitHub and starts a clean linked worktree.
+2. `.agents/bin/waves` shows what can run side by side. `<prefix>-task` picks a ready issue from the open milestone, claims it on GitHub and starts a clean linked worktree.
 3. The agent implements against the issue's EARS criteria, then `<prefix>-verify` runs the task gate through a credential-free wrapper and walks a checklist of every surface the change can reach.
-4. `<prefix>-review` opens a PR with an evidence table, waits for the review bot, resolves every finding. The owner merges.
+4. `<prefix>-review` opens a PR with an evidence table, waits for CI and the review bot, resolves every finding. The owner merges.
 5. Unfinished work ends with a `<prefix>-handoff` comment so the next session never starts cold.
 
 ## Requirements
