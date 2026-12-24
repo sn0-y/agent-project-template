@@ -3,9 +3,13 @@
 set -eu
 # A blank review.bot makes agents skip a bot that is in fact reviewing.
 if [[ -z $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("review",{}).get("bot",""))' "$(dirname "$0")/../project.json") ]]; then
-  bots=$(gh api 'repos/{owner}/{repo}/issues/comments?sort=created&direction=desc&per_page=100' \
-    --jq '[.[] | select(.user.type=="Bot" and (.html_url|contains("/pull/"))) | .user.login] | unique | join(", ")' 2>/dev/null || true)
-  [[ -z $bots ]] || echo "WARNING: review.bot is blank, but these bots comment on pull requests: $bots. Ask the owner which one reviews."
+  bots=$({
+    gh api 'repos/{owner}/{repo}/issues/comments?sort=created&direction=desc&per_page=100' \
+      --jq '.[] | select(.user.type=="Bot" and (.html_url|contains("/pull/"))) | .user.login' 2>/dev/null || true
+    gh api 'repos/{owner}/{repo}/pulls/comments?sort=created&direction=desc&per_page=100' \
+      --jq '.[] | select(.user.type=="Bot") | .user.login' 2>/dev/null || true
+  } | sort -u | paste -sd, -)
+  [[ -z $bots ]] || echo "WARNING: review.bot is blank, but these bots comment on pull requests: $bots. Ask the owner which one reviews, or set it to none."
 fi
 milestone=$(gh api 'repos/{owner}/{repo}/milestones?state=open&sort=due_on&direction=asc' --jq '.[0].title // empty' 2>/dev/null || true)
 echo "Open milestone: ${milestone:-none (before Plan)}"

@@ -19,7 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        gate: [fast, full]
+        # A merge has no diff to scope the fast gate by, so it gets the full gate only.
+        gate: ${{ fromJSON(github.event_name == 'push' && '["full"]' || '["fast", "full"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
