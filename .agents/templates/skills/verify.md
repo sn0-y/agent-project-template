@@ -14,7 +14,7 @@ description: Runs and reports the repo checks in two tiers, a fast task gate and
 | **Task** | Every provider, before every commit | `.agents/bin/workspace fast` | Checks with the fast gate in `.agents/project.json`, scoped to the diff where configured |
 | **Integration** | Gate tasks and PR checks | `.agents/bin/workspace full` | Every full-gate check: whole suite, build, acceptance |
 
-While you work, run single tests through `.agents/bin/workspace exec COMMAND`. Run the task gate once the change is ready, not after every edit. The pre-commit hook runs it again. CI runs both gates, and runs a check marked `ci_once` in the fast job only.
+While you work, run single tests through `.agents/bin/workspace exec COMMAND`. Run the task gate once the change is ready, not after every edit. The pre-commit hook runs it again, and counts checks marked `reuse` that passed on exactly the same files within the last hour. CI runs both gates, and runs a check marked `ci_once` in the fast job only.
 
 Paste the summary block into your report unedited.
 
@@ -44,6 +44,8 @@ Repeat the checklist during integration, especially contract and access checks.
 
 - Run `.agents/bin/workspace setup` in a dedicated linked worktree first; with services configured, Docker must be running.
 - Until Design picks the stack, checks show NOT RUN. That is not evidence; record manual observations instead.
+- `reused` in the summary means the check passed earlier on exactly these files; the log it names is from that run. To run everything again, for example after changing something outside the repo, use `.agents/bin/workspace fast --fresh`.
+- Run a long check as a background task and carry on until it reports. Don't wait for it with a `sleep` loop.
 - Exclusive checks wait for other worktrees on this machine. Let them wait. If one still times out under load, run it alone before calling it a failure, and report both runs.
 - Never make a check pass by skipping a test, loosening an assertion, suppressing a type or lint error, turning off a rule or raising a timeout.
 

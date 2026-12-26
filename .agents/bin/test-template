@@ -87,6 +87,53 @@ assert ran() == ["whole", "scoped", "based", "fullonly", "plain"], ran()
 assert subprocess.run([".agents/bin/verify", "--fast", "--split"], capture_output=True).returncode
 c["checks"] = saved; json.dump(c, open(p, "w"), indent=2)
 PY
+# A check marked reuse counts again on the same files, and only then. Never in CI, and never after a failure.
+python3 - <<'PY'
+import json, os, subprocess
+from pathlib import Path
+p = ".agents/project.json"; saved = Path(p).read_text(); c = json.loads(saved)
+log = Path(os.environ["TMPDIR"] if "TMPDIR" in os.environ else "/tmp") / f"reuse-{os.getpid()}"
+c["checks"] = [{"name": "kept", "reuse": True, "run": f"echo kept >> {log}"}, {"name": "always", "run": f"echo always >> {log}"},
+               {"name": "edits", "reuse": True, "run": f"echo edits >> {log}; date +%N > edited.txt"},
+               {"name": "fails", "reuse": True, "run": f"echo fails >> {log}; false"}]
+Path(p).write_text(json.dumps(c, indent=2))
+env = {k: v for k, v in os.environ.items() if k not in ("CI", "GITHUB_ACTIONS")}
+def ran(*args, **extra):
+    log.write_text("")
+    out = subprocess.run([".agents/bin/verify", *args], env=env | extra, stdout=subprocess.PIPE, text=True).stdout
+    return log.read_text().split(), out
+everything = ["kept", "always", "edits", "fails"]
+Path("edited.txt").write_text("start")
+assert ran()[0] == everything
+# "edits" changed a file while it ran, so nothing that ran before it counts for the new files.
+assert ran()[0] == everything
+c["checks"].pop(2); Path(p).write_text(json.dumps(c, indent=2)); everything.remove("edits")
+assert ran("--fast")[0] == everything
+again, out = ran("--fast")
+assert again == ["always", "fails"] and "reused: same files" in out, (again, out)
+assert ran()[0] == ["always", "fails"], "the full gate counts what the task gate passed"
+assert ran("--fast", "--fresh")[0] == everything and ran("--fast", CI="true")[0] == everything
+before = subprocess.check_output(["git", "status", "--porcelain"])
+Path("new.txt").write_text("a"); assert ran()[0] == everything, "a new file"
+Path("new.txt").write_text("b"); assert ran()[0] == everything, "the same size, other content"
+Path("new.txt").write_text("a"); assert ran()[0] == ["always", "fails"], "back to files that passed"
+Path("new.txt").unlink(); assert ran()[0] == ["always", "fails"]
+assert subprocess.check_output(["git", "status", "--porcelain"]) == before, "the index is untouched"
+subprocess.run(["git", "add", "-A"], check=True); subprocess.run(["git", "commit", "-qm", "same files"], check=True)
+assert ran()[0] == ["always", "fails"], "a commit doesn't change the files"
+Path(".git/agent-verify.json").write_text("broken"); assert ran()[0] == everything
+found = json.loads(Path(".git/agent-verify.json").read_text())
+Path(".git/agent-verify.json").write_text(json.dumps({k: v | {"at": v["at"] - 3601} for k, v in found.items()}))
+assert ran()[0] == everything, "older than an hour"
+log.unlink(); Path("edited.txt").unlink(); Path(p).write_text(saved)
+PY
+# The disk search guard lets normal searches through.
+for ok in 'find . -name x' 'find /tmp/x -name y' 'find ~ -maxdepth 2 -name z' 'find ~/projects/app -name z'; do
+  python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.argv[1]}}))' "$ok" | python3 .agents/bin/hook.py before
+done
+for no in 'find ~ -name x' 'cd a && find /home/me -type d' 'find /mnt/c -name y' 'find / -maxdepth 8 -name z'; do
+  if python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.argv[1]}}))' "$no" | python3 .agents/bin/hook.py before 2>/dev/null; then echo "Not refused: $no"; exit 1; fi
+done
 grep -q -- "github.event_name != 'push' && '--split'" .github/workflows/verify.yml
 GITHUB_ACTIONS=true .agents/bin/test-workspace
 echo "template OK ($stack)"

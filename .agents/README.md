@@ -39,7 +39,7 @@ The single place that makes the workflow fit a stack. After editing it run
 | --- | --- |
 | `name`, `slug` | Project name and the skill prefix (`<slug>-task`) |
 | `default_branch` | Protected branch; PRs target it, pre-push refuses it |
-| `checks[]` | `name`, `run` (bash; `{base}` is the merge base), `gates` (`fast`, `full`), optional `when_exists` (file that must exist), `when_changed` (regex; fast gate skips when the diff misses it), `needs` (env vars that must be set, else BLOCKED), `exclusive` (true for browser suites and other heavy checks: one at a time across this machine's worktrees), `ci_once` (on a pull request the full CI job leaves it to the fast job; ignored when the fast gate is scoped to the diff) |
+| `checks[]` | `name`, `run` (bash; `{base}` is the merge base), `gates` (`fast`, `full`), optional `when_exists` (file that must exist), `when_changed` (regex; fast gate skips when the diff misses it), `needs` (env vars that must be set, else BLOCKED), `exclusive` (true for browser suites and other heavy checks: one at a time across this machine's worktrees), `ci_once` (on a pull request the full CI job leaves it to the fast job; ignored when the fast gate is scoped to the diff), `reuse` (locally, a pass on exactly the same files within an hour counts again; use it for checks whose only result is pass or fail, not for installs or builds) |
 | `ci.setup[]` | GitHub Actions steps (`uses`, `with`, `run`, `name`) that install the toolchain |
 | `services.compose_file` | Compose file for per-worktree test services. Host ports are rebound to random `127.0.0.1` ports, `container_name` and restart policies are removed |
 | `services.env` | Env vars for checks. `{service:port}` becomes the mapped host port, `{slot:N}` a port unique to this checkout, `{compose}` the compose command |
@@ -64,6 +64,27 @@ Example services block for Postgres:
 ```
 
 and add `"needs": ["TEST_DATABASE_URL"]` to the checks that use it.
+
+In that Compose file, let health checks run every second only while a service starts. Each one starts a
+process, all day, in every worktree:
+
+```yaml
+healthcheck:
+  test: ["CMD-SHELL", "pg_isready -U postgres"]
+  interval: 1m
+  start_period: 40s
+  start_interval: 1s
+  retries: 1
+```
+
+## Keep the checks fast
+
+- **Tests that need a database:** migrate one template database, then make each test database with
+  `CREATE DATABASE name TEMPLATE template`. In one project that took 34 ms instead of 377 ms.
+- **Browser tests:** skip the production build when neither its inputs nor its output changed since the last
+  one, and never build the app twice in one gate. Mark the suite `exclusive`, and limit local workers when
+  memory is short.
+- **Checks that run in both gates:** mark the slow ones `ci_once` when both CI jobs are required to merge.
 
 ## Owner controls
 

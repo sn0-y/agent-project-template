@@ -41,21 +41,21 @@ PRESETS = {
         "label": "Bun (TypeScript/JavaScript)", "detect": ["bun.lock", "bun.lockb"],
         "checks": [
             chk("install", "bun install --frozen-lockfile", when_exists="package.json"),
-            chk("lint", "bun run lint", when_exists="package.json"),
-            chk("types", "bun run typecheck", when_exists="package.json"),
-            chk("test", "bun test", when_exists="package.json"),
+            chk("lint", "bun run lint", reuse=True, when_exists="package.json"),
+            chk("types", "bun run typecheck", reuse=True, when_exists="package.json"),
+            chk("test", "bun test", reuse=True, when_exists="package.json"),
             chk("build", "bun run build", ["full"], when_exists="package.json"),
         ],
         "ci": [{"uses": "oven-sh/setup-bun@v2"}], "env": ["BUN_INSTALL"],
-        "usage": "bunx cclimits@latest",
+        "usage": "bunx cclimits@latest --cached",
     },
     "pnpm": {
         "label": "Node.js with pnpm", "detect": ["pnpm-lock.yaml"],
         "checks": [
             chk("install", "pnpm install --frozen-lockfile", when_exists="package.json"),
-            chk("lint", "pnpm run --if-present lint", when_exists="package.json"),
-            chk("types", "pnpm run --if-present typecheck", when_exists="package.json"),
-            chk("test", "pnpm test", when_exists="package.json"),
+            chk("lint", "pnpm run --if-present lint", reuse=True, when_exists="package.json"),
+            chk("types", "pnpm run --if-present typecheck", reuse=True, when_exists="package.json"),
+            chk("test", "pnpm test", reuse=True, when_exists="package.json"),
             chk("build", "pnpm run --if-present build", ["full"], when_exists="package.json"),
         ],
         "ci": [{"uses": "pnpm/action-setup@v4"},
@@ -66,9 +66,9 @@ PRESETS = {
         "label": "Node.js with npm", "detect": ["package-lock.json", "package.json"],
         "checks": [
             chk("install", "npm ci", when_exists="package.json"),
-            chk("lint", "npm run --if-present lint", when_exists="package.json"),
-            chk("types", "npm run --if-present typecheck", when_exists="package.json"),
-            chk("test", "npm test", when_exists="package.json"),
+            chk("lint", "npm run --if-present lint", reuse=True, when_exists="package.json"),
+            chk("types", "npm run --if-present typecheck", reuse=True, when_exists="package.json"),
+            chk("test", "npm test", reuse=True, when_exists="package.json"),
             chk("build", "npm run --if-present build", ["full"], when_exists="package.json"),
         ],
         "ci": [{"uses": "actions/setup-node@v4", "with": {"node-version": "lts/*"}}], "env": [],
@@ -77,18 +77,18 @@ PRESETS = {
         "label": "Python with uv", "detect": ["pyproject.toml", "uv.lock"],
         "checks": [
             chk("install", "uv sync --locked", when_exists="pyproject.toml"),
-            chk("lint", "uv run ruff check . && uv run ruff format --check .", when_exists="pyproject.toml"),
-            chk("types", "uv run mypy .", when_exists="pyproject.toml"),
-            chk("test", "uv run pytest", when_exists="pyproject.toml"),
+            chk("lint", "uv run ruff check . && uv run ruff format --check .", reuse=True, when_exists="pyproject.toml"),
+            chk("types", "uv run mypy .", reuse=True, when_exists="pyproject.toml"),
+            chk("test", "uv run pytest", reuse=True, when_exists="pyproject.toml"),
         ],
         "ci": [{"uses": "astral-sh/setup-uv@v6"}], "env": ["UV_CACHE_DIR"],
     },
     "go": {
         "label": "Go", "detect": ["go.mod"],
         "checks": [
-            chk("format", 'test -z "$(gofmt -l .)"', when_exists="go.mod"),
-            chk("vet", "go vet ./...", when_exists="go.mod"),
-            chk("test", "go test ./...", when_exists="go.mod"),
+            chk("format", 'test -z "$(gofmt -l .)"', reuse=True, when_exists="go.mod"),
+            chk("vet", "go vet ./...", reuse=True, when_exists="go.mod"),
+            chk("test", "go test ./...", reuse=True, when_exists="go.mod"),
             chk("build", "go build ./...", ["full"], when_exists="go.mod"),
         ],
         "ci": [{"uses": "actions/setup-go@v5", "with": {"go-version-file": "go.mod"}}],
@@ -97,9 +97,9 @@ PRESETS = {
     "rust": {
         "label": "Rust with Cargo", "detect": ["Cargo.toml"],
         "checks": [
-            chk("format", "cargo fmt --check", when_exists="Cargo.toml"),
-            chk("lint", "cargo clippy --all-targets -- -D warnings", when_exists="Cargo.toml"),
-            chk("test", "cargo test", when_exists="Cargo.toml"),
+            chk("format", "cargo fmt --check", reuse=True, when_exists="Cargo.toml"),
+            chk("lint", "cargo clippy --all-targets -- -D warnings", reuse=True, when_exists="Cargo.toml"),
+            chk("test", "cargo test", reuse=True, when_exists="Cargo.toml"),
             chk("build", "cargo build --release", ["full"], when_exists="Cargo.toml"),
         ],
         "ci": [{"uses": "dtolnay/rust-toolchain@stable", "with": {"components": "rustfmt, clippy"}}],
@@ -117,6 +117,10 @@ DENY = [
      "reason": "Shared services. Use .agents/bin/workspace clean for this checkout's own services."},
     {"pattern": r"\b(pkill|killall)\b", "example": "pkill node",
      "reason": "Other sessions' processes. Stop only processes you started, by PID."},
+    # On WSL this also walks the Windows drives: minutes for what a search in the repo finds at once.
+    {"pattern": r"\bfind\s+(/|~|\$HOME|/home(/[\w.-]+)?|/mnt(/\w)?)/?(?=\s|$)(?![^|;&\n]*-maxdepth\s+[1-3]\b)",
+     "example": "find / -name package.json",
+     "reason": "Searches the whole disk, which takes minutes. Search this repo or node_modules, or add -maxdepth 3."},
     {"pattern": r"\b(prisma\s+(migrate|db\s+push)|drizzle-kit\s+(push|generate|migrate)|alembic\s+(upgrade|downgrade|revision)"
                 r"|manage\.py\s+(makemigrations|migrate)|sqlx\s+migrate|diesel\s+migration|goose\s+(up|down|create))\b",
      "example": "npx prisma migrate dev",
@@ -199,7 +203,7 @@ def context(cfg):
         "ui_browsers": " and ".join(ui.get("browsers", ["Chromium"])),
         "max_sessions": cfg.get("workspace", {}).get("max_sessions", 3),
         "review_bot": "" if review.get("bot") == "none" else review.get("bot", ""), "review_rerun": review.get("rerun", ""),
-        "usage_command": usage.get("command", "npx -y cclimits@latest"),
+        "usage_command": usage.get("command", "npx -y cclimits@latest --cached"),
         "usage_limit": usage.get("limit", 80),
         "has_services": bool(cfg.get("services", {}).get("compose_file")),
         "ci_setup": yaml_steps(cfg.get("ci", {}).get("setup", [])),
@@ -370,7 +374,7 @@ def init(args):
         "guard": {"deny": DENY, "protected_paths": []},
         "ui": {"enabled": ui, "paths": ui_paths, "widths": [390, 768, 1440], "browsers": ["Chromium", "Firefox"]},
         "review": {"bot": bot, "rerun": "/qodo-review" if "qodo" in bot else ""},
-        "usage": {"command": preset.get("usage", "npx -y cclimits@latest"), "limit": 80},
+        "usage": {"command": preset.get("usage", "npx -y cclimits@latest --cached"), "limit": 80},
     }
     save(cfg)
     render(cfg)
