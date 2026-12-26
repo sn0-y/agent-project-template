@@ -39,7 +39,7 @@ The single place that makes the workflow fit a stack. After editing it run
 | --- | --- |
 | `name`, `slug` | Project name and the skill prefix (`<slug>-task`) |
 | `default_branch` | Protected branch; PRs target it, pre-push refuses it |
-| `checks[]` | `name`, `run` (bash; `{base}` is the merge base), `gates` (`fast`, `full`), optional `when_exists` (file that must exist), `when_changed` (regex; fast gate skips when the diff misses it), `needs` (env vars that must be set, else BLOCKED), `exclusive` (true for browser suites and other heavy checks: one at a time across this machine's worktrees) |
+| `checks[]` | `name`, `run` (bash; `{base}` is the merge base), `gates` (`fast`, `full`), optional `when_exists` (file that must exist), `when_changed` (regex; fast gate skips when the diff misses it), `needs` (env vars that must be set, else BLOCKED), `exclusive` (true for browser suites and other heavy checks: one at a time across this machine's worktrees), `ci_once` (on a pull request the full CI job leaves it to the fast job; ignored when the fast gate is scoped to the diff) |
 | `ci.setup[]` | GitHub Actions steps (`uses`, `with`, `run`, `name`) that install the toolchain |
 | `services.compose_file` | Compose file for per-worktree test services. Host ports are rebound to random `127.0.0.1` ports, `container_name` and restart policies are removed |
 | `services.env` | Env vars for checks. `{service:port}` becomes the mapped host port, `{slot:N}` a port unique to this checkout, `{compose}` the compose command |

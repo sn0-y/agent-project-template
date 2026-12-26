@@ -14,7 +14,7 @@ description: Runs and reports the repo checks in two tiers, a fast task gate and
 | **Task** | Every provider, before every commit | `.agents/bin/workspace fast` | Checks with the fast gate in `.agents/project.json`, scoped to the diff where configured |
 | **Integration** | Gate tasks and PR checks | `.agents/bin/workspace full` | Every full-gate check: whole suite, build, acceptance |
 
-While you work, run single tests through `.agents/bin/workspace exec COMMAND`. Run the task gate once the change is ready, not after every edit. The pre-commit hook runs it again. CI runs both gates.
+While you work, run single tests through `.agents/bin/workspace exec COMMAND`. Run the task gate once the change is ready, not after every edit. The pre-commit hook runs it again. CI runs both gates, and runs a check marked `ci_once` in the fast job only.
 
 Paste the summary block into your report unedited.
 

@@ -70,5 +70,23 @@ assert [r.returncode for r in runs] == [0, 0], outs
 assert any("waiting for an exclusive check" in o for o in outs), outs
 c["checks"] = saved; json.dump(c, open(p, "w"), indent=2)
 PY
+# In CI the full gate leaves a ci_once check to the fast job, unless the fast gate may skip part of it.
+python3 - <<'PY'
+import json, subprocess
+p = ".agents/project.json"; c = json.load(open(p)); saved = c["checks"]
+once = {"run": "true", "ci_once": True}
+c["checks"] = [{"name": "whole", **once}, {"name": "scoped", "when_changed": "^src/", **once},
+               {"name": "based", **once, "run": "true {base}"}, {"name": "fullonly", "gates": ["full"], **once},
+               {"name": "plain", "run": "true"}]
+json.dump(c, open(p, "w"), indent=2)
+def ran(*args):
+    out = subprocess.run([".agents/bin/verify", *args], stdout=subprocess.PIPE, text=True, check=True).stdout
+    return [l.split()[0] for l in out.splitlines() if " PASS" in l and not l.startswith("whitespace")]
+assert ran("--split") == ["scoped", "based", "fullonly", "plain"], ran("--split")
+assert ran() == ["whole", "scoped", "based", "fullonly", "plain"], ran()
+assert subprocess.run([".agents/bin/verify", "--fast", "--split"], capture_output=True).returncode
+c["checks"] = saved; json.dump(c, open(p, "w"), indent=2)
+PY
+grep -q -- "github.event_name != 'push' && '--split'" .github/workflows/verify.yml
 GITHUB_ACTIONS=true .agents/bin/test-workspace
 echo "template OK ($stack)"

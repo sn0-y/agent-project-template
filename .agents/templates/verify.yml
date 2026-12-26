@@ -30,6 +30,8 @@ jobs:
       - run: .agents/bin/test-hooks
       - run: .agents/bin/workspace setup
       - run: .agents/bin/test-workspace
-      - run: .agents/bin/workspace ${{ matrix.gate }} ${{ github.event.pull_request.base.sha || 'origin/{{default_branch}}' }}
+      # Both jobs run on the same commit, so the full gate leaves checks marked ci_once to the fast one.
+      # A merge has no fast job: there the full gate runs everything.
+      - run: .agents/bin/workspace ${{ matrix.gate }} ${{ matrix.gate == 'full' && github.event_name != 'push' && '--split' || '' }} ${{ github.event.pull_request.base.sha || 'origin/{{default_branch}}' }}
       - if: always()
         run: .agents/bin/workspace clean
