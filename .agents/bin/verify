@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Run the checks in .agents/project.json and print one PASS / FAIL / BLOCKED / NOT RUN line each.
 
-Usage: verify [--fast] [BASE]      (BASE defaults to origin/<default branch>)
+Usage: verify [--fast | --split] [BASE]      (BASE defaults to origin/<default branch>)
   --fast   task gate: checks whose gates include "fast", scoped to the diff where configured
   (none)   integration gate: checks whose gates include "full"
+  --split  integration gate for CI, where the task gate runs on the same commit in another job:
+           leaves out checks marked "ci_once" that the task gate runs in full
 Exit: 0 every required check passed, 1 a check failed, 2 a required check could not run.
 Run it through .agents/bin/workspace fast|full so checks get the per-worktree services.
 """
@@ -61,6 +63,9 @@ def main(argv):
     mode = "full"
     if argv[:1] == ["--fast"]:
         mode, argv = "fast", argv[1:]
+    split = mode == "full" and argv[:1] == ["--split"]
+    if split:
+        argv = argv[1:]
     if argv[:1] and argv[0].startswith("-"):
         sys.exit(f"Unknown option: {argv[0]}")
     cfg = load()
@@ -88,6 +93,10 @@ def main(argv):
             note(name, "NOT RUN", f"{exists} not present yet")
             continue
         pattern = check.get("when_changed")
+        # A check scoped to the diff covers less in the task gate, so the full gate still runs it.
+        if split and check.get("ci_once") and "fast" in gates and not pattern and "{base}" not in check["run"]:
+            note(name, "NOT RUN", "runs in the verify (fast) job on this commit")
+            continue
         if mode == "fast" and pattern and not any(re.search(pattern, f) for f in changed):
             note(name, "NOT RUN", f"this diff does not touch {pattern}")
             continue
