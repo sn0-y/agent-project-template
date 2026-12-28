@@ -17,6 +17,24 @@ echo "-- ready tasks"
 gh issue list --label task --search "is:open -is:blocked -label:needs-owner -label:in-progress${milestone:+ milestone:\"$milestone\"}" --limit 100
 echo "-- in progress"
 gh issue list --label in-progress --json number,title,updatedAt --jq '.[] | [.number,.title,.updatedAt] | @tsv'
+echo "-- closed issues still labelled in-progress"
+closed_claims=$(gh issue list --state closed --label in-progress --json number,title \
+  --jq '.[] | [.number,.title] | @tsv' --limit 100)
+printf '%s\n' "${closed_claims:-none}"
+echo "-- epics with all task issues closed"
+epics=$(gh issue list --state open --label epic --json number,title \
+  --jq '.[] | [.number,.title] | @tsv' --limit 100)
+if [[ -n $epics ]]; then
+  while IFS=$'\t' read -r number title; do
+    children=$(gh api --paginate "repos/{owner}/{repo}/issues/${number}/sub_issues?per_page=100" \
+      --jq '.[] | select(any(.labels[]?; .name == "task")) | [.number,.state] | @tsv' 2>/dev/null || true)
+    if [[ -n $children ]] && awk -F '\t' '$2 !~ /^(CLOSED|closed)$/ { open=1 } END { exit open }' <<< "$children"; then
+      printf '#%s\t%s\tall task issues closed\n' "$number" "$title"
+    fi
+  done <<< "$epics"
+else
+  echo "none"
+fi
 echo "-- needs owner"
 gh issue list --label needs-owner --json number,title --jq '.[] | [.number,.title] | @tsv'
 echo "-- pull requests"

@@ -17,12 +17,53 @@ for bot in "" "--review-bot="; do
 done
 python3 .agents/bin/project init --yes --name "Demo App" --stack "$stack" --ui --ui-paths web/ --compose "" --review-bot "qodo-code-review[bot]" --no-github
 [[ ! -e .github/workflows/template.yml && ! -e .agents/bin/test-template ]]
+! grep -q '^  pull_request:' .github/workflows/verify.yml
+grep -q 'branches: \[main\]' .github/workflows/verify.yml
+python3 - <<'PY'
+import json
+p=".agents/project.json"; c=json.load(open(p))
+assert c["ci"]["pull_request"] is False
+c["ci"]["pull_request"]=True; json.dump(c,open(p,"w"),indent=2)
+PY
+python3 .agents/bin/project render
+grep -q '^  pull_request:' .github/workflows/verify.yml
+python3 - <<'PY'
+import json
+p=".agents/project.json"; c=json.load(open(p))
+c["ci"]["pull_request"]=False; json.dump(c,open(p,"w"),indent=2)
+PY
+python3 .agents/bin/project render
 for skill in usage define task verify ui-check review handoff release; do
   grep -q "^name: demo-app-$skill$" ".agents/skills/demo-app-$skill/SKILL.md"
 done
 ! grep -rn '{{' AGENTS.md README.md .agents/skills .github/workflows/verify.yml | grep -v '\${{'
 [[ -L .claude/skills && -f .claude/skills/demo-app-task/SKILL.md ]]
 .agents/bin/test-hooks
+mkdir -p "$work/mock-bin"
+cat > "$work/mock-bin/gh" <<'EOF'
+#!/usr/bin/env bash
+args=" $* "
+if [[ $args == *milestones* ]]; then
+  echo "Demo milestone"
+elif [[ $1 == api && $args == *sub_issues* ]]; then
+  if [[ $args == *"/10/"* ]]; then printf '201\tCLOSED\n202\tCLOSED\n'; else printf '203\tOPEN\n'; fi
+elif [[ $1 == issue && $2 == list ]]; then
+  if [[ $args == *"--state closed"* && $args == *"--label in-progress"* ]]; then
+    printf '9\tStale closed task\n'
+  elif [[ $args == *"--label epic"* ]]; then
+    printf '10\tFinished epic\n11\tOpen epic\n'
+  elif [[ $args == *"--label task"* ]]; then
+    echo "12 ready task"
+  fi
+elif [[ $1 == workflow && $2 == list ]]; then
+  echo ".github/workflows/verify.yml"
+fi
+EOF
+chmod +x "$work/mock-bin/gh"
+status_output=$(PATH="$work/mock-bin:$PATH" .agents/bin/status)
+grep -q $'9\tStale closed task' <<< "$status_output"
+grep -q '#10.*all task issues closed' <<< "$status_output"
+! grep -q '#11.*all task issues closed' <<< "$status_output"
 python3 - <<'PY'
 import importlib.machinery, importlib.util, sys
 sys.dont_write_bytecode = True

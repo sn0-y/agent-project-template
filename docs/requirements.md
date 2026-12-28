@@ -6,6 +6,11 @@ Write every criterion in EARS. Each one should map to a test or a recorded obser
 
 ## Must
 
+### Existing product inventory (when replacing one)
+| Existing feature, message or setting | Owner disposition (keep, change or drop) | Requirement ID or reason |
+| --- | --- | --- |
+| | | |
+
 ### FR-01 <short name>
 As a <user>, I want <goal>, so that <benefit>.
 - WHEN <event> THE SYSTEM SHALL <response>
@@ -24,3 +29,4 @@ As a <user>, I want <goal>, so that <benefit>.
 
 ## Clarify log
 - Q: <question from the clarify pass> → A: <owner's decision> (Intake comment link)
+- Ask for normal and highest expected use, and how each costly feature will be used. Mark unconfirmed numbers as guesses; don't build a task that depends on a guess.

@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +20,28 @@ phase = sys.argv[1]
 agy = "hookEventName" in event
 cfg = load(required=False) or {}
 slug = cfg.get("slug", "project")
+
+
+def command_segments(command):
+    command = command.replace("\n", ";")
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()")
+    lexer.whitespace_split = True
+    lexer.commenters = "#"
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return []
+    segments, current = [], []
+    for token in tokens:
+        if token and all(char in ";&|()" for char in token):
+            if current:
+                segments.append(current)
+                current = []
+        else:
+            current.append(token)
+    if current:
+        segments.append(current)
+    return segments
 
 
 def deny(reason):
@@ -35,9 +58,22 @@ if phase == "start":
 elif phase == "before":
     data = event.get("tool_input") or event.get("toolCall", {}).get("args", {}) or {}
     command = str(data.get("command") or data.get("cmd") or data.get("CommandLine") or "")
-    for rule in cfg.get("guard", {}).get("deny", []):
-        if re.search(rule["pattern"], command):
-            deny(rule.get("reason", "Owner operation or shared resource. Use .agents/bin/workspace for tests."))
+    rules = cfg.get("guard", {}).get("deny", [])
+    for segment in command_segments(command):
+        matched = False
+        for rule in rules:
+            executables = rule.get("executables", [rule.get("executable")])
+            if rule.get("executable") or rule.get("executables"):
+                if segment[0] not in executables:
+                    continue
+                checked = " ".join(segment[:rule.get("match_words", len(segment))])
+            else:
+                checked = command
+            if re.search(rule["pattern"], checked):
+                deny(rule.get("reason", "Owner operation or shared resource. Use .agents/bin/workspace for tests."))
+                matched = True
+                break
+        if matched:
             break
 elif phase == "stop" and not event.get("stop_hook_active"):
     status = subprocess.check_output(["git", "status", "--porcelain"])

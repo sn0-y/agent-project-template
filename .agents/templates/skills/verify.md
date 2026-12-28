@@ -14,7 +14,7 @@ description: Runs and reports the repo checks in two tiers, a fast task gate and
 | **Task** | Every provider, before every commit | `.agents/bin/workspace fast` | Checks with the fast gate in `.agents/project.json`, scoped to the diff where configured |
 | **Integration** | Gate tasks and PR checks | `.agents/bin/workspace full` | Every full-gate check: whole suite, build, acceptance |
 
-While you work, run single tests through `.agents/bin/workspace exec COMMAND`. Run the task gate once the change is ready, not after every edit. The pre-commit hook runs it again, and counts checks marked `reuse` that passed on exactly the same files within the last hour. CI runs both gates, and runs a check marked `ci_once` in the fast job only.
+While you work, run single tests through `.agents/bin/workspace exec COMMAND`. Run the task gate once the change is ready, not after every edit. The pre-commit hook runs it again, and counts checks marked `reuse` that passed on exactly the same files within the last hour. The local full gate runs before a PR; by default CI runs it on the default branch after merge. CI on PRs is opt-in for projects with outside contributors.
 
 Paste the summary block into your report unedited.
 
@@ -36,6 +36,8 @@ A change is rarely in one place. Go through this list before each commit and put
 - [ ] **Access.** Every read and write checks permission. Another tenant, a removed grant and a signed-out caller get nothing private.
 {{#ui}}- [ ] **Screens.** For any visible change, `{{slug}}-ui-check` is done.
 {{/ui}}- [ ] **Other users of the code.** You searched for everything that uses what you changed.
+- [ ] **Runtime settings.** Example files list required keys with blank values; startup rejects missing, blank or example values.
+- [ ] **Live check.** For a live-check task, a test deployment and the real client show the screen; the observation identifies the revision and contains no real user data or credentials.
 - [ ] **Criteria.** Every issue criterion has a test or recorded observation.
 
 Repeat the checklist during integration, especially contract and access checks.

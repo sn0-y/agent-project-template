@@ -8,7 +8,7 @@ Milestone / requirement IDs:
 | --- | --- | --- |
 | | | |
 
-Verify summary (paste unedited):
+Local full-gate summary (paste unedited; run before opening the PR):
 
 ```
 ```
@@ -21,4 +21,10 @@ Scope cuts, blocked checks and rollback:
 
 ## Review
 
-Link the review. Record each finding as fixed, explained or deferred to a `finding` issue. The owner merges.
+Review link, or owner waiver for this PR: _link_
+
+Record each finding as fixed, explained or deferred to a `finding` issue. If review was waived, record that explicitly here.
+
+## Merge authorization
+
+Owner authorization to merge this PR: _link to the owner's comment naming this PR number_

@@ -26,6 +26,8 @@ Look at the running page. Reading the code or passing a build is not evidence fo
 
 **Compare** with the designs referenced in `docs/design.md`. Open your screenshots and look at them: alignment, spacing, hierarchy, truncation. A deliberate difference is fine if you can say what it makes easier for users.
 
+Use fonts bundled with the project for visual and screenshot tests; do not depend on fonts installed on the machine.
+
 **Record** one row per check: requirement ID, width and theme, what you did, what you saw, screenshot path. Keep screenshots in an ignored folder such as `tmp/`. List failures too.
 
 {{keep}}

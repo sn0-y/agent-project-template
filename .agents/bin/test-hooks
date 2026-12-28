@@ -12,6 +12,13 @@ done
 hook() { python3 .agents/bin/hook.py "$@"; }
 hook start <<< '{}' | grep -q -- '-usage'
 hook before <<< '{"tool_input":{"command":"echo ok"}}'
+# A forbidden command quoted as data is not the command being run.
+payload=$(python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.argv[1]}}))' \
+  "echo 'git reset --hard HEAD~1'")
+hook before <<< "$payload"
+payload=$(python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.argv[1]}}))' \
+  "printf '%s\\n' 'docker compose down -v'")
+hook before <<< "$payload"
 # Every guard example must be refused, in both the Claude/Codex and the Antigravity shapes.
 python3 -c 'import json; [print(r["example"]) for r in json.load(open(".agents/project.json"))["guard"]["deny"] if r.get("example")]' |
 while IFS= read -r example; do
@@ -21,6 +28,12 @@ while IFS= read -r example; do
   payload=$(python3 -c 'import json,sys; print(json.dumps({"hookEventName":"PreToolUse","toolCall":{"args":{"CommandLine":sys.argv[1]}}}))' "$example")
   hook before <<< "$payload" | grep -q '"deny"' || { echo "Antigravity guard did not refuse: $example" >&2; exit 1; }
 done
+payload=$(python3 -c 'import json; print(json.dumps({"tool_input":{"command":"echo ok && git reset --hard HEAD~1"}}))')
+code=0; hook before <<< "$payload" 2>/dev/null || code=$?
+[[ $code == 2 ]] || { echo "Guard did not refuse a guarded command after a shell operator" >&2; exit 1; }
+payload=$(python3 -c 'import json; print(json.dumps({"tool_input":{"command":"echo ok\ngit reset --hard HEAD~1"}}))')
+code=0; hook before <<< "$payload" 2>/dev/null || code=$?
+[[ $code == 2 ]] || { echo "Guard did not refuse a guarded command after a newline" >&2; exit 1; }
 hook stop <<< '{"stop_hook_active":true}'
 main=$(python3 -c 'import json; print(json.load(open(".agents/project.json")).get("default_branch","main"))')
 if .agents/bin/pre-push <<< "refs/heads/topic a refs/heads/$main b" 2>/dev/null; then exit 1; fi

@@ -3,12 +3,19 @@
 set -euo pipefail
 repo=repos/$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 main=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("default_branch","main"))' "$(dirname "$0")/../project.json")
-gh api "$repo/rules/branches/$main" --jq '
-  [ .[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context ] as $checks |
-  [ .[] | select(.type=="pull_request") ] as $pr |
-  (["pull request required", (if ($pr|length) > 0 then "yes" else "not in rulesets" end)] | @tsv),
-  (["verify (fast)", "verify (full)"][] as $name |
-  [$name, (if ($checks|index($name)) != null then "required" else "not listed in rulesets" end)] | @tsv)'
+required_checks=$(python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); print(json.dumps(["verify (fast)", "verify (full)"] if c.get("ci",{}).get("pull_request",False) else ["verify (full)"]))' "$(dirname "$0")/../project.json")
+rules=$(gh api "$repo/rules/branches/$main")
+python3 -c '
+import json,sys
+required=json.loads(sys.argv[1]); rules=json.load(sys.stdin)
+checks=[c for r in rules if r["type"]=="required_status_checks"
+        for c in r["parameters"]["required_status_checks"]]
+contexts=[c["context"] for c in checks]
+has_pr=any(r["type"]=="pull_request" for r in rules)
+print("pull request required", "yes" if has_pr else "not in rulesets", sep="\t")
+for name in required:
+    print(name, "required" if name in contexts else "not listed in rulesets", sep="\t")
+' "$required_checks" <<< "$rules"
 gh api "$repo" --jq '
   .security_and_analysis as $s |
   ["secret_scanning", "secret_scanning_push_protection"][] as $key |

@@ -108,20 +108,25 @@ PRESETS = {
 }
 
 DENY = [
-    {"pattern": r"\bgit\s+reset\s+--hard\b", "example": "git reset --hard HEAD~1",
+    {"executable": "git", "match_words": 3, "pattern": r"\bgit\s+reset\s+--hard\b", "example": "git reset --hard HEAD~1",
      "reason": "Discards work. Stash or commit to a branch instead."},
-    {"pattern": r"\bgit\s+clean\s+-\w*f", "example": "git clean -fdx",
+    {"executable": "git", "match_words": 3, "pattern": r"\bgit\s+clean\s+-\w*f", "example": "git clean -fdx",
      "reason": "Deletes untracked work. Remove specific files instead."},
-    {"pattern": r"\bdocker\s+(system\s+prune|volume\s+(rm|prune))\b|\bdocker\s+compose\s+down\b",
+    {"executable": "docker", "match_words": 3,
+     "pattern": r"\bdocker\s+(system\s+prune|volume\s+(rm|prune))\b|\bdocker\s+compose\s+down\b",
      "example": "docker compose down -v",
      "reason": "Shared services. Use .agents/bin/workspace clean for this checkout's own services."},
-    {"pattern": r"\b(pkill|killall)\b", "example": "pkill node",
+    {"executables": ["pkill", "killall"], "match_words": 1, "pattern": r"\b(pkill|killall)\b", "example": "pkill node",
      "reason": "Other sessions' processes. Stop only processes you started, by PID."},
     # On WSL this also walks the Windows drives: minutes for what a search in the repo finds at once.
-    {"pattern": r"\bfind\s+(/|~|\$HOME|/home(/[\w.-]+)?|/mnt(/\w)?)/?(?=\s|$)(?![^|;&\n]*-maxdepth\s+[1-3]\b)",
+    {"executable": "find", "match_words": 8,
+     "pattern": r"\bfind\s+(/|~|\$HOME|/home(/[\w.-]+)?|/mnt(/\w)?)/?(?=\s|$)(?![^|;&\n]*-maxdepth\s+[1-3]\b)",
      "example": "find / -name package.json",
      "reason": "Searches the whole disk, which takes minutes. Search this repo or node_modules, or add -maxdepth 3."},
-    {"pattern": r"\b(prisma\s+(migrate|db\s+push)|drizzle-kit\s+(push|generate|migrate)|alembic\s+(upgrade|downgrade|revision)"
+    {"executables": ["npx", "bunx", "prisma", "drizzle-kit", "alembic", "manage.py", "python", "python3",
+                     "uv", "poetry", "sqlx", "diesel", "goose"],
+     "match_words": 4,
+     "pattern": r"\b(prisma\s+(migrate|db\s+push)|drizzle-kit\s+(push|generate|migrate)|alembic\s+(upgrade|downgrade|revision)"
                 r"|manage\.py\s+(makemigrations|migrate)|sqlx\s+migrate|diesel\s+migration|goose\s+(up|down|create))\b",
      "example": "npx prisma migrate dev",
      "reason": "Migrations are an owner operation. Disposable test databases are migrated by the test setup."},
@@ -197,6 +202,7 @@ def context(cfg):
         "name": cfg["name"], "slug": cfg["slug"],
         "repo": cfg.get("repo") or "this repository",
         "default_branch": cfg.get("default_branch", "main"),
+        "ci_pull_request": cfg.get("ci", {}).get("pull_request", False),
         "owner_ops": cfg.get("owner_operations"),
         "ui": ui.get("enabled", False), "ui_paths": ", ".join(ui.get("paths", [])) or "the UI code",
         "ui_widths": ", ".join(str(w) for w in ui.get("widths", [])),
@@ -368,7 +374,7 @@ def init(args):
         "owner_operations": "migration generation and execution outside disposable tests, live credentials and "
                             "third-party accounts, approvals, releases, and merges except a PR they tell you to merge",
         "checks": preset["checks"],
-        "ci": {"setup": preset["ci"]},
+        "ci": {"setup": preset["ci"], "pull_request": False},
         "services": {"compose_file": compose, "env": {}, "setup": []},
         "workspace": {"pass_env": BASE_ENV + preset["env"], "env": {}, "max_sessions": 3},
         "guard": {"deny": DENY, "protected_paths": []},
@@ -398,8 +404,9 @@ Next:
      stay out of the repo, check the project name, README.md and the repo name first.
      Then review the changes, and commit and push this bootstrap commit to {branch}.
      It holds the setup only, no requirements or design. It is the only direct push:
-     after it, add a ruleset that requires pull requests
-     and the "verify (fast)" and "verify (full)" checks (see .agents/README.md).
+     after it, add a ruleset that requires pull requests and the "verify (full)" check after
+     it runs on the default branch. Projects with outside contributors should enable
+     ci.pull_request and require the PR checks too (see .agents/README.md).
   2. Run .agents/bin/project github if it was skipped, then .agents/bin/owner-check.
   3. Start the first session from a linked worktree:
        .agents/bin/workspace new define/intake ../{ROOT.name}-intake
