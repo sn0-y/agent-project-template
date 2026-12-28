@@ -7,7 +7,7 @@ description: Clean up between milestones with one audit of CI speed, tests, stal
 
 An audit improves what exists. It adds no features and never runs during a milestone.
 
-**Start.** Check {{slug}}-usage. Run .agents/bin/audits and take the audit it says to run now; if it says wait, stop. It can miss a milestone whose first task is still open, so also stop if the pinned Build gate says one is being built. Only the owner asking for an audit overrides either. Open an issue titled `Audit: KEY` with the labels audit and in-progress. Then list the open issues labelled audit: if another session opened one before yours, close yours and stop.
+**Start.** Check {{slug}}-usage. Run .agents/bin/audits and take the audit it says to run now; if it says wait, stop. Only the owner asking for an audit overrides that. Open an issue titled `Audit: KEY` with the labels audit and in-progress. Then run `gh api 'repos/{owner}/{repo}/issues?labels=audit'`, which shows new issues at once: if another session opened one before yours, close yours and stop.
 
 **Work alone by default.** Audits read the same history and code, so extra agents mostly repeat each other. Use more sessions only as a wave: up to three fixes whose files don't overlap, one each, at most {{max_sessions}} at once. Never give two agents the same question.
 

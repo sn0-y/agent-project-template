@@ -70,8 +70,10 @@ def wait_for(state):
         return "work in progress to finish"
     if not state["closed"]:
         return "the first milestone to close"
-    if state["started"]:
+    if state["started"] or state["phase"] == "build":
         return "the open milestone to close"
+    if state["phase"] == "":
+        return "the Build gate to name the phase, in a line such as **Phase:** Maintain"
     return ""
 
 
@@ -90,10 +92,13 @@ def paged(path):
     return [item for page in listed("api", "--paginate", "--slurp", path) for item in page]
 
 
-def building(gates):
-    """Whether the Build gate says a milestone is under way. Its template has a Phase line; without one, unknown."""
-    bodies = [g["body"] or "" for g in gates if g["title"].strip().lower() == "build gate"]
-    return any(re.search(r"(?mi)^\W*Phase:\W*build\b", body) for body in bodies)
+def phase(gates):
+    """What the Build gate's Phase line says, in lower case: "" without that line, None without a gate."""
+    for gate in gates:
+        if gate["title"].strip().lower() == "build gate":
+            found = re.search(r"(?mi)^\W*Phase:\W*(\w+)", gate["body"] or "")
+            return found[1].lower() if found else ""
+    return None
 
 
 def full_minutes():
@@ -144,7 +149,8 @@ def gather(cfg):
         minutes, reruns = runs.result()
         start = last.get("codebase") or (closed[-2] if len(closed) > 1 else None)
         return {"now": datetime.now(timezone.utc), "last": last, "closed": closed,
-                "started": building(gates.result()) or any(m["state"] == "open" and m["closed_issues"] for m in miles.result()),
+                "phase": phase(gates.result()),
+                "started": any(m["state"] == "open" and m["closed_issues"] for m in miles.result()),
                 "claimed": len(claimed.result()), "full_minutes": minutes, "reruns": reruns,
                 "open_items": len(touched), "oldest": min(touched, default=None),
                 "lines": changed_lines(cfg.get("default_branch", "main"), start),

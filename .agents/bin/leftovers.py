@@ -78,7 +78,8 @@ def decide(issue, repo, main):
     if subs["total"] > subs["completed"]:
         return "keep", "open sub-issues"
     merged = [(closes, pr) for closes, pr in events if pr["state"] == "MERGED" and pr["baseRefName"] == main]
-    boxes = re.findall(r"(?m)^[\s>]*(?:[-*+]|\d+[.)])\s+\[([ xX])\]", issue["body"] or "")
+    boxes = re.findall(r"(?m)^[\s>]*(?:[-*+]|\d+[.)])\s+\[(.?)\](?!\()", issue["body"] or "")
+    ticked = bool(boxes) and all(box in ("x", "X") for box in boxes)
     # A pull request merged before the issue existed only led to it.
     after = [pr["number"] for _, pr in merged if pr["mergedAt"] > issue["createdAt"]]
     closing = [pr["number"] for closes, pr in merged if closes]
@@ -88,7 +89,7 @@ def decide(issue, repo, main):
             why = "every sub-issue is closed"
     elif closing:
         why = f"#{closing[-1]} closes it and has merged"
-    elif after and boxes and " " not in boxes:
+    elif after and ticked:
         if "in-progress" in labels and fresh_claim(issue):
             return "keep", "claimed, with activity in the last day"
         why = f"every criterion is ticked and #{after[-1]} has merged"
@@ -96,7 +97,7 @@ def decide(issue, repo, main):
         return ("check", f"{why}, but it was reopened") if issue["reopened"]["totalCount"] else ("close", why)
     # An older pull request only led to this issue. A newer one may have fixed it.
     later = [pr["number"] for _, pr in merged if pr["createdAt"] > issue["createdAt"]]
-    if merged and boxes and " " not in boxes and "epic" not in labels and not after:
+    if merged and ticked and "epic" not in labels and not after:
         return "check", "every criterion is ticked, but no pull request has merged since it was opened"
     if later and "epic" not in labels:
         return "check", "mentioned by merged " + ", ".join(f"#{n}" for n in later[-3:])
