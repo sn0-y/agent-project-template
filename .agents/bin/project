@@ -4,6 +4,7 @@
   project init [options]   ask about the project, write .agents/project.json, render, set up GitHub
   project render           regenerate skills, hooks, AGENTS.md and CI from .agents/project.json
   project github           create labels, the pinned Build gate and the Intake issue (idempotent)
+  project runner           check the self-hosted CI runner; --host installs one, --label picks where CI runs
 
 Edit .agents/project.json when the stack changes (checks, services, guards) and run render again.
 Text below a "keep: project notes" line in a generated file survives rendering.
@@ -12,9 +13,11 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -125,6 +128,8 @@ DENY = [
                 r"|manage\.py\s+(makemigrations|migrate)|sqlx\s+migrate|diesel\s+migration|goose\s+(up|down|create))\b",
      "example": "npx prisma migrate dev",
      "reason": "Migrations are an owner operation. Disposable test databases are migrated by the test setup."},
+    {"pattern": r"\bproject\s+runner\b[^|;&\n]*--host\b", "example": ".agents/bin/project runner --host root@server",
+     "reason": "Installs a service on a real machine. The owner runs it."},
 ]
 
 LABELS = [
@@ -193,6 +198,7 @@ def context(cfg):
     review = cfg.get("review", {})
     ui = cfg.get("ui", {})
     usage = cfg.get("usage", {})
+    runner = runner_label(cfg)
     return {
         "name": cfg["name"], "slug": cfg["slug"],
         "repo": cfg.get("repo") or "this repository",
@@ -206,6 +212,8 @@ def context(cfg):
         "usage_command": usage.get("command", "npx -y cclimits@latest --cached"),
         "usage_limit": usage.get("limit", 80),
         "has_services": bool(cfg.get("services", {}).get("compose_file")),
+        "runs_on": f"[self-hosted, {json.dumps(runner)}]  # Keep this repository private while it uses your own runner."
+                   if runner else "ubuntu-latest",
         "ci_setup": yaml_steps(cfg.get("ci", {}).get("setup", [])),
         "generated": f"<!-- {GENERATED}. Add notes below the keep line; they survive rendering. -->",
         "keep": KEEP,
@@ -291,6 +299,87 @@ def github(cfg):
         print(f"opened Intake issue: {url}")
 
 
+# ---------------------------------------------------------------- CI runner
+
+def runner_label(cfg):
+    """The label of the project's own runner, or "" when CI runs on GitHub's machines."""
+    return cfg.get("ci", {}).get("runner", "")
+
+
+def parse_label(value):
+    value = value.strip()
+    if value.lower() == "github":
+        return ""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", value):
+        die("Name the runner with letters, digits, dots, hyphens and underscores, or say github.")
+    return value
+
+
+def is_public(repo):
+    return gh("api", f"repos/{repo}", "--jq", ".visibility") == "public"
+
+
+PUBLIC = ("This repository is public, so anyone's pull request could run code on your server. "
+          "Keep GitHub's machines: .agents/bin/project runner --label github")
+
+
+def online(repo, label):
+    """Whether a runner of this repository with the label is online; None when there is none."""
+    states = gh("api", "--paginate", f"repos/{repo}/actions/runners", "--jq",
+                f".runners[] | select(any(.labels[]; .name == {json.dumps(label)})) | .status").split()
+    return ("online" in states) if states else None
+
+
+def runner(cfg, host=None):
+    label, repo = runner_label(cfg), cfg.get("repo")
+    if not label:
+        die("CI runs on GitHub's machines. To use your own, add --label NAME.") if host else print("CI runs on GitHub's machines.")
+        return
+    if shutil.which("gh") is None or not repo:
+        die("Needs the GitHub CLI and a pushed repository. Run .agents/bin/project github first.")
+    if is_public(repo):
+        die(PUBLIC)
+    state = online(repo, label)
+    if state:
+        print(f"Runner {label} is online.")
+        return
+    if not host:
+        found = "is offline. Start its service on that machine." if state is False else (
+            "is not registered on this repository. Install it with\n"
+            "  .agents/bin/project runner --host this          on this machine\n"
+            "  .agents/bin/project runner --host USER@SERVER   over SSH\n"
+            "An organization runner is not listed here: check that it allows this repository.")
+        die(f"Runner {label} {found}")
+    if state is False:
+        die(f"Runner {label} is registered but offline. Start its service, or remove it first (see .agents/README.md).")
+    if host.startswith("-"):
+        die("Name the machine as this, SERVER or USER@SERVER.")
+
+    release = json.loads(gh("api", "repos/actions/runner/releases/latest"))
+    version = release["tag_name"].lstrip("v")
+    sums = {a["name"]: (a.get("digest") or "").removeprefix("sha256:") for a in release["assets"]}
+    digests = {arch: sums.get(f"actions-runner-linux-{arch}-{version}.tar.gz") for arch in ("x64", "arm64")}
+    if not all(digests.values()):
+        die("GitHub lists no checksum for the latest runner. Nothing was installed.")
+    settings = {
+        "VERSION": version, "SHA_X64": digests["x64"], "SHA_ARM64": digests["arm64"],
+        "URL": f"https://github.com/{repo}", "LABEL": label, "RUNNER_NAME": f"{repo.replace('/', '-')}-{label}"[:64],
+        "NEEDS_DOCKER": "1" if cfg.get("services", {}).get("compose_file") else "0",
+        "REMOTE": "0" if host == "this" else "1",
+        "TOKEN": gh("api", "-X", "POST", f"repos/{repo}/actions/runners/registration-token", "--jq", ".token"),
+    }
+    script = "".join(f"{k}={shlex.quote(v)}\n" for k, v in settings.items()) + (TEMPLATES / "runner.sh").read_text()
+    command = ["bash", "-s"] if host == "this" else ["ssh", host, "bash -s"]
+    if subprocess.run(command, input=script, text=True).returncode:
+        die("The runner was not set up. Fix the problem above and run the command again.")
+    for _ in range(15):
+        if online(repo, label):
+            print(f"Runner {label} is online.")
+            return
+        time.sleep(2)
+    die(f"Runner {label} is installed but not online yet. Check it with .agents/bin/project runner")
+
+
 # ---------------------------------------------------------------- init
 
 def save(cfg):
@@ -361,14 +450,19 @@ def init(args):
         die("Name the review bot, or say 'none' for human review only.")
     bot = "none" if bot.strip().lower() == "none" else bot.strip()
     branch = git_default_branch()
+    repo = git_repo()
+    label = parse_label(args.runner or "github")
+    if interactive and args.runner is None and ask_bool(
+            "Run CI on your own server instead of GitHub's machines? Private repositories only", False, True):
+        label = parse_label(ask("Label of that runner, new or existing", slug, True))
 
     preset = PRESETS[stack]
     cfg = {
-        "name": name, "slug": slug, "repo": git_repo(), "default_branch": branch, "stack": stack,
+        "name": name, "slug": slug, "repo": repo, "default_branch": branch, "stack": stack,
         "owner_operations": "migration generation and execution outside disposable tests, live credentials and "
                             "third-party accounts, approvals, releases, and merges except a PR they tell you to merge",
         "checks": preset["checks"],
-        "ci": {"setup": preset["ci"]},
+        "ci": {"setup": preset["ci"], "runner": label},
         "services": {"compose_file": compose, "env": {}, "setup": []},
         "workspace": {"pass_env": BASE_ENV + preset["env"], "env": {}, "max_sessions": 3},
         "guard": {"deny": DENY, "protected_paths": []},
@@ -389,8 +483,17 @@ def init(args):
         github(cfg)
     else:
         print("No GitHub remote yet. Push, then run .agents/bin/project github.")
+    if label and interactive and not args.no_github and cfg["repo"]:
+        host = ask("Install the runner now? 'this' machine, USER@SERVER over SSH, or 'later'", "later", True)
+        try:
+            runner(cfg, None if host == "later" else host)
+        except SystemExit as problem:
+            # The rest of the setup is done, and this step can be repeated on its own.
+            if isinstance(problem.code, str):
+                print(problem.code)
+    runner_step = "\n     CI waits until your runner is online: check it with .agents/bin/project runner." if label else ""
     print(f"""
-Set up: stack {stack} · UI {"yes" if ui else "no"} · services {compose or "none"} · review bot {"none, the owner reviews" if bot == "none" else bot}
+Set up: stack {stack} · UI {"yes" if ui else "no"} · services {compose or "none"} · review bot {"none, the owner reviews" if bot == "none" else bot} · CI on {"your runner " + label if label else "GitHub"}
 Owner: check that line. Fix a wrong value in .agents/project.json and run .agents/bin/project render.
 
 Next:
@@ -400,7 +503,7 @@ Next:
      It holds the setup only, no requirements or design. It is the only direct push:
      after it, add a ruleset that requires pull requests
      and the "verify (fast)" and "verify (full)" checks (see .agents/README.md).
-  2. Run .agents/bin/project github if it was skipped, then .agents/bin/owner-check.
+  2. Run .agents/bin/project github if it was skipped, then .agents/bin/owner-check.{runner_step}
   3. Start the first session from a linked worktree:
        .agents/bin/workspace new define/intake ../{ROOT.name}-intake
      and ask the agent to use {slug}-define for Intake only. Each phase stops for your answer;
@@ -435,14 +538,27 @@ def main():
     p.add_argument("--ui-paths")
     p.add_argument("--compose")
     p.add_argument("--review-bot", help="login that reviews PRs, or none; required with --yes")
+    p.add_argument("--runner", metavar="LABEL", help="label of your own CI runner (private repositories only), or github")
     p.add_argument("--no-github", action="store_true")
     p.add_argument("--force", action="store_true", help="overwrite an existing project.json")
     sub.add_parser("render", help="regenerate from .agents/project.json")
     sub.add_parser("github", help="labels, Build gate and Intake issue")
+    p = sub.add_parser("runner", help="check or install the self-hosted CI runner")
+    p.add_argument("--host", help="install it: 'this' machine, or USER@SERVER over SSH")
+    p.add_argument("--label", help="run CI on the runner with this label, or on github")
     args = parser.parse_args()
     if args.command == "init":
         return init(args)
     cfg = json.loads(CONFIG.read_text()) if CONFIG.exists() else die("Run .agents/bin/project init first.")
+    if args.command == "runner":
+        if args.label is not None:
+            label = parse_label(args.label)
+            if label and cfg.get("repo") and is_public(cfg["repo"]):
+                die(PUBLIC)
+            cfg.setdefault("ci", {})["runner"] = label
+            save(cfg)
+            render(cfg)
+        return runner(cfg, args.host)
     render(cfg) if args.command == "render" else github(cfg)
 
 

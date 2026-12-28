@@ -41,6 +41,7 @@ The single place that makes the workflow fit a stack. After editing it run
 | `default_branch` | Protected branch; PRs target it, pre-push refuses it |
 | `checks[]` | `name`, `run` (bash; `{base}` is the merge base), `gates` (`fast`, `full`), optional `when_exists` (file that must exist), `when_changed` (regex; fast gate skips when the diff misses it), `needs` (env vars that must be set, else BLOCKED), `exclusive` (true for browser suites and other heavy checks: one at a time across this machine's worktrees), `ci_once` (on a pull request the full CI job leaves it to the fast job; ignored when the fast gate is scoped to the diff), `reuse` (locally, a pass on exactly the same files within an hour counts again; use it for checks whose only result is pass or fail, not for installs or builds) |
 | `ci.setup[]` | GitHub Actions steps (`uses`, `with`, `run`, `name`) that install the toolchain |
+| `ci.runner` | Label of your own CI runner; blank for GitHub's machines. Change it with `project runner --label` |
 | `services.compose_file` | Compose file for per-worktree test services. Host ports are rebound to random `127.0.0.1` ports, `container_name` and restart policies are removed |
 | `services.env` | Env vars for checks. `{service:port}` becomes the mapped host port, `{slot:N}` a port unique to this checkout, `{compose}` the compose command |
 | `services.setup[]` | Commands run after services start, e.g. `{compose} exec -T postgres createdb -U postgres app_test` |
@@ -85,6 +86,34 @@ healthcheck:
   one, and never build the app twice in one gate. Mark the suite `exclusive`, and limit local workers when
   memory is short.
 - **Checks that run in both gates:** mark the slow ones `ci_once` when both CI jobs are required to merge.
+
+## Your own CI runner
+
+`init` asks where CI runs. GitHub's machines need no setup. Your own server saves Actions minutes and keeps
+its caches, but only for a **private** repository: on a public one, anyone's pull request could run code on it.
+The commands refuse a public repository. Before you make a private one public, switch back to GitHub.
+
+    .agents/bin/project runner                         # is it online?
+    .agents/bin/project runner --host this             # install it on this machine
+    .agents/bin/project runner --host root@server      # install it over SSH
+    .agents/bin/project runner --label my-server       # move CI to a runner with this label
+    .agents/bin/project runner --label github          # move CI back to GitHub's machines
+
+`--label` changes `project.json` and the workflow, so commit both. The machine needs Linux with systemd,
+Git, Python 3, curl, and Docker with Compose if the project has test services. Over SSH, connect as root or
+as someone whose sudo asks for no password.
+
+The installer checks GitHub's checksum, creates a `github-runner` account and starts a service from
+`/opt/github-runner/<name>`. With test services that account joins the `docker` group, which is as powerful as
+root on that machine. Every runner this installs on one machine shares the account, so don't put a runner next
+to anything its jobs must not reach. One runner takes one job at a time.
+
+On a personal GitHub account a runner serves one repository, so run the command once per project.
+To remove one, get a token from the repository's Settings → Actions → Runners → Remove, then on the machine:
+
+    cd /opt/github-runner/<name>
+    sudo ./svc.sh stop && sudo ./svc.sh uninstall
+    sudo -u github-runner ./config.sh remove --token TOKEN
 
 ## Owner controls
 
