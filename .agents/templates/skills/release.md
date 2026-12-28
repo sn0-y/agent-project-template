@@ -9,7 +9,7 @@ description: Close a milestone, prepare a release and run the retro. Use when th
 
 **Release.** Draft a GitHub release with generated notes: it is the changelog. The owner tags vX.Y.Z, deploys and publishes. Full track: add handover notes to the release. Record unattended operation on the epic: version, how it was checked and clean logs. Full track: sign-off is a comment there.
 
-**Cool-down.** 1–2 days of small fixes, tidying and docs only. No new features.
+**Cool-down.** 1–2 days of small fixes, tidying and docs only. No new features. Run .agents/bin/audits, and run the audit it names with {{slug}}-audit without waiting to be asked.
 
 **Retro.** Open a retro issue: what worked, what didn't, counts of review findings, reopenings, owner interventions and setup failures, and elapsed time and usage per comparable task within one provider. Propose at most a few method changes, and carry those that aren't specific to this project back to the template. Method changes land in PROJECT_METHOD.md only from a retro. Then Define the next milestone.
 

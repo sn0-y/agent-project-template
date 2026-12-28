@@ -4,7 +4,8 @@ Follow PROJECT_METHOD.md. Any provider may take any ready issue. Work inline, on
 Use {{slug}}-usage at session start, before delegation and after review. Report missing readings.
 Use {{slug}}-define for intake, requirements, design and planning, {{slug}}-task for implementation,
 {{slug}}-verify before commits{{#ui}}, {{slug}}-ui-check for screens{{/ui}}, {{slug}}-review for delivery,
-{{slug}}-handoff before pausing unfinished work and {{slug}}-release for release and retro.
+{{slug}}-handoff before pausing unfinished work, {{slug}}-release for release and retro and
+{{slug}}-audit for cleanup between milestones.
 
 GitHub on {{repo}} tracks all work from intake to retro: milestones are the plan, issues the
 tasks and decisions, comments the claims, sign-offs and handoffs. The pinned Build gate controls
@@ -22,7 +23,7 @@ services and guards live in .agents/project.json; after changing it run .agents/
 Never copy .env files or expose secrets, user data, transcripts or private notes.
 Use localhost, separate browser profiles and this checkout's own test services. Don't stop shared
 services or kill other processes. The owner handles {{owner_ops}}.
-Never push to {{default_branch}}. Push finished branches and open PRs to {{default_branch}}. Merge one only when the owner says so for that PR.
+Never push to {{default_branch}}. Push finished branches and open PRs to {{default_branch}}. Merge one only when the owner says so for that PR{{#audit_merge}}, or when {{slug}}-audit allows it for a low-risk audit PR{{/audit_merge}}.
 
 For parallel work use the table from .agents/bin/waves, at most {{max_sessions}} sessions at once on this machine.
 Only delegate many independent tasks where parallelism helps. Same provider only.

@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Which audit is due, and which finished issues get closed. Makes no network calls.
+# Run by test-template inside an initialised copy     (project init deletes this file)
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
+import importlib.machinery, importlib.util, sys
+from datetime import datetime, timedelta, timezone
+sys.path.insert(0, ".agents/bin")
+import leftovers
+loader = importlib.machinery.SourceFileLoader("audits", ".agents/bin/audits")
+audits = importlib.util.module_from_spec(importlib.util.spec_from_loader("audits", loader)); loader.exec_module(audits)
+
+# ---- audits
+now = datetime(2026, 6, 30, tzinfo=timezone.utc)
+def ago(days): return now - timedelta(days=days)
+quiet = dict(now=now, last={}, closed=[ago(3)], started=False, claimed=0, full_minutes=[4, 5, 6], reruns=0,
+             open_items=5, oldest=ago(2), lines=100, releases=[], retros=[])
+def due(**change): return [key for key, _ in audits.due(quiet | change, audits.LIMITS)]
+assert due() == []
+assert due(full_minutes=[22, 9, 25]) == ["ci"] and due(full_minutes=[22, 9, 9]) == [] and due(full_minutes=[]) == []
+assert due(reruns=3) == ["tests"] and due(reruns=2) == []
+assert due(open_items=26) == ["triage"] and due(oldest=ago(31)) == ["triage"] and due(oldest=None) == []
+assert due(lines=3001) == ["codebase"]
+assert due(closed=[ago(3), ago(40)]) == ["compute"]
+assert due(releases=[ago(2)]) == ["costs", "speed"]
+assert due(retros=[ago(2), ago(30)]) == ["evals"]
+# It comes back only once a milestone has closed since, or after 30 days.
+slow = dict(full_minutes=[22])
+assert due(**slow, last={"ci": ago(1)}) == [] and due(**slow, last={"ci": ago(5)}) == ["ci"]
+assert due(**slow, last={"ci": ago(31)}, closed=[ago(60)]) == ["ci"]
+assert due(releases=[ago(9)], last={"costs": ago(4), "speed": ago(4)}) == []
+# What has never run goes first, then the one that waited longest, so one slow signal can't crowd out the rest.
+assert due(**slow, lines=9000, last={"ci": ago(5)}) == ["codebase", "ci"]
+assert due(**slow, lines=9000, last={"ci": ago(5), "codebase": ago(9)}) == ["codebase", "ci"]
+# Audits never interrupt the plan.
+def wait(**change): return audits.wait_for(quiet | change)
+assert wait() == ""
+assert "in progress" in wait(claimed=1)
+assert "open milestone" in wait(started=True), "another milestone closing is no reason to interrupt this one"
+assert "first milestone" in wait(closed=[])
+
+# ---- issues
+def pr(number=5, state="MERGED", base="main", closes=False, day=10, repo="me/demo"):
+    return {"willCloseTarget": closes, "source": {"number": number, "state": state, "baseRefName": base,
+            "createdAt": f"2026-06-{day:02}T00:00:00Z", "repository": {"nameWithOwner": repo}}}
+def issue(*prs, labels=("task",), body="", subs=(0, 0), reopened=0):
+    return {"number": 1, "title": "x", "createdAt": "2026-06-05T00:00:00Z", "body": body,
+            "labels": {"nodes": [{"name": l} for l in labels]}, "subIssuesSummary": {"completed": subs[0], "total": subs[1]},
+            "references": {"nodes": list(prs)}, "reopened": {"totalCount": reopened}}
+def verdict(*args, **kw): return leftovers.decide(issue(*args, **kw), "me/demo", "main")[0]
+done, half = "- [x] a\n- [X] b", "- [x] a\n- [ ] b"
+assert verdict() == "keep"
+assert verdict(pr(closes=True)) == "close"
+assert verdict(pr(), body=done) == "close", "Part of, with every criterion ticked"
+assert verdict(body=done) == "keep", "ticked, but nothing merged"
+assert verdict(pr(), body=half) == "check" and verdict(pr()) == "check"
+assert verdict(pr(day=1)) == "keep", "the pull request is older: it only led to this issue"
+assert verdict(pr(closes=True), pr(6, state="OPEN"), body=done) == "keep", "work is still under way"
+assert verdict(pr(state="CLOSED"), body=done) == "keep"
+assert verdict(pr(closes=True, base="feat/big"), body=done) == "keep", "not on the default branch yet"
+assert verdict(pr(closes=True, repo="someone/else"), body=done) == "keep"
+assert verdict(pr(closes=True), reopened=1) == "check", "someone reopened it on purpose"
+for label in ("gate", "needs-owner", "intake", "decision", "in-progress"):
+    assert verdict(pr(closes=True), body=done, labels=("task", label)) == ("close" if label == "in-progress" else "keep"), label
+assert verdict(labels=("epic",), subs=(3, 3)) == "close" and verdict(labels=("epic",), subs=(2, 3)) == "keep"
+assert verdict(pr(), labels=("epic",), subs=(2, 3), body=done) == "keep" and verdict(labels=("epic",)) == "keep"
+assert verdict(pr(closes=True), subs=(1, 2)) == "keep", "sub-issues are still open"
+
+# Closing the last task can finish its epic, and so on up. A dry run changes nothing.
+world = {1: issue(pr(closes=True)), 2: issue(labels=("epic",), subs=(0, 1)), 3: issue(labels=("epic",), subs=(0, 1))}
+for n in world: world[n]["number"] = n
+parent, calls = {1: 2, 2: 3}, []
+def fake(*args):
+    calls.append(args)
+    if args[:2] == ("issue", "close"):
+        n = int(args[2]); world.pop(n)
+        if n in parent: world[parent[n]]["subIssuesSummary"]["completed"] += 1
+    return '[{"number": 8}]' if "closed" in args else ""
+leftovers.gh, leftovers.open_issues = fake, lambda: ("me/demo", [dict(i) for i in world.values()])
+assert leftovers.tidy({"default_branch": "main"}, dry_run=True) and len(world) == 3 and not any("edit" in c or "close" in c for c in calls)
+assert leftovers.tidy({"default_branch": "main"}) and world == {}
+assert ("issue", "edit", "8", "--remove-label", "in-progress") in calls
+def down(*args): raise leftovers.Unavailable("gh failed: offline")
+leftovers.open_issues = down
+assert leftovers.tidy({"default_branch": "main"}) is False
+PY
+python3 .agents/bin/audits --help > /dev/null
+echo "audits OK"

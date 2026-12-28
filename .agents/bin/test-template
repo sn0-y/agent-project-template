@@ -16,8 +16,8 @@ for bot in "" "--review-bot="; do
   [[ ! -e .agents/project.json ]]
 done
 python3 .agents/bin/project init --yes --name "Demo App" --stack "$stack" --ui --ui-paths web/ --compose "" --review-bot "qodo-code-review[bot]" --no-github
-[[ ! -e .github/workflows/template.yml && ! -e .agents/bin/test-template && ! -e .agents/bin/test-sweep ]]
-for skill in usage define task verify ui-check review handoff release; do
+[[ ! -e .github/workflows/template.yml && ! -e .agents/bin/test-template && ! -e .agents/bin/test-sweep && ! -e .agents/bin/test-audits ]]
+for skill in usage define task verify ui-check review handoff release audit; do
   grep -q "^name: demo-app-$skill$" ".agents/skills/demo-app-$skill/SKILL.md"
 done
 ! grep -rn '{{' AGENTS.md README.md .agents/skills .github/workflows/verify.yml | grep -v '\${{'
@@ -180,4 +180,13 @@ done
 grep -q -- "github.event_name != 'push' && '--split'" .github/workflows/verify.yml
 GITHUB_ACTIONS=true .agents/bin/test-workspace
 "$src/.agents/bin/test-sweep"
+"$src/.agents/bin/test-audits"
+# The owner can keep every merge.
+grep -q 'Merge your own audit pull request' .agents/skills/demo-app-audit/SKILL.md
+python3 - <<'PY2'
+import json; p=".agents/project.json"; c=json.load(open(p)); c["audits"]["merge"]=False; json.dump(c,open(p,"w"),indent=2)
+PY2
+python3 .agents/bin/project render > /dev/null
+grep -q 'The owner merges every audit pull request' .agents/skills/demo-app-audit/SKILL.md
+! grep -q 'Merge your own' .agents/skills/demo-app-audit/SKILL.md AGENTS.md
 echo "template OK ($stack)"
