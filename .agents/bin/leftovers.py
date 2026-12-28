@@ -22,7 +22,7 @@ OWNER_LABELS = {"gate", "needs-owner", "intake", "decision"}
 CLAIM_LASTS = timedelta(days=1)  # without activity for longer, in-progress is a forgotten label
 FIELDS = """number title state createdAt updatedAt body labels(first: 100) { nodes { name } } subIssuesSummary { completed total }
   reopened: timelineItems(itemTypes: [REOPENED_EVENT]) { totalCount }
-  references: timelineItems(last: 50, itemTypes: [CROSS_REFERENCED_EVENT]) { nodes { ... on CrossReferencedEvent {
+  references: timelineItems(last: 100, itemTypes: [CROSS_REFERENCED_EVENT]) { pageInfo { hasPreviousPage } nodes { ... on CrossReferencedEvent {
     willCloseTarget source { ... on PullRequest { number state baseRefName createdAt mergedAt repository { nameWithOwner } } } } } }"""
 QUERY = """query($owner: String!, $name: String!, $endCursor: String) {
   repository(owner: $owner, name: $name) { nameWithOwner issues(first: 50, after: $endCursor, states: OPEN) {
@@ -93,6 +93,8 @@ def decide(issue, repo, main):
         if "in-progress" in labels and fresh_claim(issue):
             return "keep", "claimed, with activity in the last day"
         why = f"every criterion is ticked and #{after[-1]} has merged"
+    if why and issue["references"]["pageInfo"]["hasPreviousPage"]:
+        return "check", f"{why}, but it has too many references to rule out an open pull request"
     if why:
         return ("check", f"{why}, but it was reopened") if issue["reopened"]["totalCount"] else ("close", why)
     # An older pull request only led to this issue. A newer one may have fixed it.
@@ -117,7 +119,10 @@ def tidy(cfg, dry_run=False, quiet=False):
             for issue, why in finished:
                 if not dry_run:
                     now = reread(issue["number"])
-                    if now["state"] != "OPEN" or decide(now, repo, main)[0] != "close":
+                    verdict, reason = decide(now, repo, main) if now["state"] == "OPEN" else ("keep", "")
+                    if verdict == "check":
+                        check.append((now, reason))
+                    if verdict != "close":
                         continue
                     gh("issue", "close", str(issue["number"]), "--reason", "completed", "--comment",
                        f"Closed automatically: {why}. Reopen it if something is left; it won't be closed this way again.")

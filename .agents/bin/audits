@@ -23,7 +23,8 @@ from agentlib import ROOT, git, load  # noqa: E402
 LIMITS = {"full_minutes": 10, "reruns": 3, "open_items": 25, "stale_days": 30, "changed_lines": 3000,
           "again_days": 30}
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-NOT_CODE = [":(exclude,glob)**/*lock*", ":(exclude,glob)**/*.snap", ":(exclude,glob)**/*.svg", ":(exclude).agents"]
+NOT_CODE = [*(f":(exclude,glob)**/{name}" for name in ("*.lock", "*.lockb", "*-lock.json", "*-lock.yaml", "npm-shrinkwrap.json", "go.sum")),
+            ":(exclude,glob)**/*.snap", ":(exclude,glob)**/*.svg", ":(exclude).agents"]
 
 
 def when(text):
@@ -66,6 +67,8 @@ def due(state, limits):
 
 def wait_for(state):
     """What an audit has to wait for, or "" when it can run now."""
+    if state["auditing"]:
+        return f"audit issue #{state['auditing']} to finish, and resume it if its session has stopped"
     if state["claimed"]:
         return "work in progress to finish"
     if not state["closed"]:
@@ -134,7 +137,7 @@ def gather(cfg):
         audits = ask(listed, "issue", "list", "--label", "audit", "--state", "all", "--limit", "200", "--json", "title,createdAt")
         miles = ask(paged, "repos/{owner}/{repo}/milestones?state=all&per_page=100")
         gates = ask(listed, "issue", "list", "--label", "gate", "--limit", "100", "--json", "title,body")
-        claimed = ask(listed, "issue", "list", "--label", "in-progress", "--limit", "100", "--json", "number")
+        claimed = ask(listed, "issue", "list", "--label", "in-progress", "--limit", "100", "--json", "number,labels")
         issues = ask(listed, "issue", "list", "--limit", "500", "--json", "updatedAt")
         prs = ask(listed, "pr", "list", "--limit", "500", "--json", "updatedAt")
         releases = ask(listed, "release", "list", "--exclude-drafts", "--limit", "50", "--json", "publishedAt")
@@ -151,7 +154,8 @@ def gather(cfg):
         return {"now": datetime.now(timezone.utc), "last": last, "closed": closed,
                 "phase": phase(gates.result()),
                 "started": any(m["state"] == "open" and m["closed_issues"] for m in miles.result()),
-                "claimed": len(claimed.result()), "full_minutes": minutes, "reruns": reruns,
+                "claimed": len(claimed.result()),
+                "auditing": next((i["number"] for i in claimed.result() if any(l["name"] == "audit" for l in i["labels"])), 0), "full_minutes": minutes, "reruns": reruns,
                 "open_items": len(touched), "oldest": min(touched, default=None),
                 "lines": changed_lines(cfg.get("default_branch", "main"), start),
                 "releases": [when(r["publishedAt"]) for r in releases.result()],

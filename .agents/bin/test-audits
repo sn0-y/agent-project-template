@@ -14,7 +14,7 @@ audits = importlib.util.module_from_spec(importlib.util.spec_from_loader("audits
 # ---- audits
 now = datetime(2026, 6, 30, tzinfo=timezone.utc)
 def ago(days): return now - timedelta(days=days)
-quiet = dict(now=now, last={}, closed=[ago(3)], started=False, phase="maintain", claimed=0, full_minutes=[4, 5, 6], reruns=0,
+quiet = dict(now=now, last={}, closed=[ago(3)], started=False, phase="maintain", auditing=0, claimed=0, full_minutes=[4, 5, 6], reruns=0,
              open_items=5, oldest=ago(2), lines=100, releases=[], retros=[])
 def due(**change): return [key for key, _ in audits.due(quiet | change, audits.LIMITS)]
 assert due() == []
@@ -36,7 +36,7 @@ assert due(**slow, lines=9000, last={"ci": ago(5), "codebase": ago(9)}) == ["cod
 # Audits never interrupt the plan.
 def wait(**change): return audits.wait_for(quiet | change)
 assert wait() == ""
-assert "in progress" in wait(claimed=1)
+assert "in progress" in wait(claimed=1) and "resume" in wait(claimed=1, auditing=9)
 assert "open milestone" in wait(started=True), "another milestone closing is no reason to interrupt this one"
 assert "first milestone" in wait(closed=[])
 assert "open milestone" in wait(phase="build"), "no task has closed yet"
@@ -47,6 +47,16 @@ assert gate("In Build, sessions take tasks") == "" == gate(None) and gate("**Pha
 # A long list arrives in pages, and a failed diff is an error, never "nothing changed".
 audits.gh = lambda *args: '[[{"n": 1}], [{"n": 2}]]' if "--paginate" in args else "[]"
 assert audits.paged("x") == [{"n": 1}, {"n": 2}]
+import os, subprocess, tempfile
+with tempfile.TemporaryDirectory() as repo:
+    for name in ("blocks.ts", "a/clock.py", "bun.lock", "a/pnpm-lock.yaml", "package-lock.json", "go.sum"):
+        os.makedirs(os.path.dirname(f"{repo}/{name}"), exist_ok=True); open(f"{repo}/{name}", "w").write("x\n")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    for args in (["init", "-qb", "main"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-qm", "x"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, env=env)
+    keep, audits.ROOT = audits.ROOT, repo
+    assert audits.changed_lines("main", None) == 2, "source files count, lockfiles don't"
+    audits.ROOT = keep
 real, audits.git = audits.git, lambda *args, check=True, cwd=None: real("diff", "no-such-ref", "--", check=check, cwd=cwd) if args[0] == "diff" else "main"
 try: audits.changed_lines("main", None)
 except SystemExit: pass
@@ -56,10 +66,10 @@ else: raise AssertionError("a failed diff counted as zero lines")
 def pr(number=5, state="MERGED", base="main", closes=False, day=10, repo="me/demo", merged=None):
     return {"willCloseTarget": closes, "source": {"number": number, "state": state, "baseRefName": base,
             "createdAt": f"2026-06-{day:02}T00:00:00Z", "mergedAt": f"2026-06-{merged or day:02}T00:00:00Z", "repository": {"nameWithOwner": repo}}}
-def issue(*prs, labels=("task",), body="", subs=(0, 0), reopened=0, touched="2026-06-05T00:00:00Z"):
+def issue(*prs, cut=False, labels=("task",), body="", subs=(0, 0), reopened=0, touched="2026-06-05T00:00:00Z"):
     return {"number": 1, "title": "x", "state": "OPEN", "updatedAt": touched, "createdAt": "2026-06-05T00:00:00Z", "body": body,
             "labels": {"nodes": [{"name": l} for l in labels]}, "subIssuesSummary": {"completed": subs[0], "total": subs[1]},
-            "references": {"nodes": list(prs)}, "reopened": {"totalCount": reopened}}
+            "references": {"pageInfo": {"hasPreviousPage": cut}, "nodes": list(prs)}, "reopened": {"totalCount": reopened}}
 def verdict(*args, **kw): return leftovers.decide(issue(*args, **kw), "me/demo", "main")[0]
 done, half = "- [x] a\n- [X] b", "- [x] a\n- [ ] b"
 assert verdict() == "keep"
@@ -72,6 +82,7 @@ assert verdict(pr(day=1), body=done) == "check", "ticked, but the only merged pu
 assert verdict(pr(day=1, merged=9), body=done) == "close", "opened before the issue, merged after it"
 for marker in ("+", "*", "1.", "2)", "> -", "  -"):
     assert verdict(pr(), body=f"- [x] a\n{marker} [ ] b") == "check", f"unticked criterion written with {marker}"
+assert verdict(pr(closes=True), cut=True) == "check", "an older open pull request may be out of sight"
 assert verdict(pr(), body="- [x] a\n+ [?] b") == "check" and verdict(pr(), body="- [x] a\n- [] b") == "check"
 assert verdict(pr(), body="- [x] a\n- [1](https://example.com)") == "close", "a link is no checkbox"
 fresh = datetime.now(timezone.utc).isoformat()
@@ -109,6 +120,10 @@ for now_is in (issue(pr(closes=True), pr(6, state="OPEN")), issue(pr(closes=True
     leftovers.reread = lambda n: now_is if n == 1 else {"state": "OPEN"}
     assert leftovers.tidy({"default_branch": "main"})
 assert not any("close" in c or "edit" in c for c in calls), calls
+import contextlib, io
+leftovers.reread = lambda n: issue(pr(closes=True), reopened=1) if n == 1 else {"state": "OPEN"}
+with contextlib.redirect_stdout(io.StringIO()) as said: leftovers.tidy({"default_branch": "main"})
+assert "reopened" in said.getvalue(), "it became uncertain, so it is listed"
 def down(*args): raise leftovers.Unavailable("gh failed: offline")
 leftovers.open_issues = down
 assert leftovers.tidy({"default_branch": "main"}) is False
