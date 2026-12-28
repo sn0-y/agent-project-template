@@ -21,6 +21,8 @@ echo "-- needs owner"
 gh issue list --label needs-owner --json number,title --jq '.[] | [.number,.title] | @tsv'
 echo "-- pull requests"
 gh pr list --json number,title,mergeable,reviewDecision,statusCheckRollup --jq '.[] | [.number,.title,.mergeable,.reviewDecision,([.statusCheckRollup[]|.conclusion // .state // "pending"]|join(","))]|@tsv'
+echo "-- audits due"
+"$(dirname "$0")/audits" || true
 if ! gh workflow list --json path --jq '.[].path' | grep -Fxq .github/workflows/verify.yml; then
   echo "Verification history unavailable until the verify workflow has run"; exit 0
 fi

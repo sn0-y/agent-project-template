@@ -16,7 +16,11 @@ from pathlib import Path
 fake, args = Path(os.environ["FAKE"]), sys.argv[1:]
 if (fake / "gh-down").exists():
     sys.exit("offline")
-if "--base" in args:
+if args[0] == "api":
+    print(json.dumps({"repo": "me/demo", "issues": []}))
+elif args[0] == "issue":
+    print("[]")
+elif "--base" in args:
     base = args[args.index("--base") + 1]
     print(json.dumps([{"number": 99}] if base in (fake / "bases").read_text().split() else []))
 else:

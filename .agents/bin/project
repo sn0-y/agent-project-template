@@ -26,7 +26,8 @@ from agentlib import CONFIG, ROOT, die  # noqa: E402
 TEMPLATES = ROOT / ".agents" / "templates"
 KEEP = "<!-- keep: project notes -->"
 GENERATED = "Generated from .agents/templates by .agents/bin/project render"
-TEMPLATE_ONLY = [".github/workflows/template.yml", ".agents/bin/test-template", ".agents/bin/test-sweep"]
+TEMPLATE_ONLY = [".github/workflows/template.yml", ".agents/bin/test-template", ".agents/bin/test-sweep",
+                 ".agents/bin/test-audits"]
 
 BASE_ENV = ["TERM", "HOME", "PATH", "CI", "LANG", "LC_ALL", "USER", "TMPDIR"]
 
@@ -145,6 +146,7 @@ LABELS = [
     ("bug", "d73a4a", "Behaviour differs from the spec"),
     ("backlog", "cfd3d7", "Future scope, outside every milestone"),
     ("retro", "bfdadc", "Retrospective after a release"),
+    ("audit", "d4c5f9", "A cleanup between milestones, and its pull requests"),
 ]
 
 
@@ -211,6 +213,7 @@ def context(cfg):
         "review_bot": "" if review.get("bot") == "none" else review.get("bot", ""), "review_rerun": review.get("rerun", ""),
         "usage_command": usage.get("command", "npx -y cclimits@latest --cached"),
         "usage_limit": usage.get("limit", 80),
+        "audit_merge": cfg.get("audits", {}).get("merge", True),
         "has_services": bool(cfg.get("services", {}).get("compose_file")),
         "runs_on": f"[self-hosted, {json.dumps(runner)}]  # Keep this repository private while it uses your own runner."
                    if runner else "ubuntu-latest",
@@ -474,6 +477,7 @@ def init(args):
         "ui": {"enabled": ui, "paths": ui_paths, "widths": [390, 768, 1440], "browsers": ["Chromium", "Firefox"]},
         "review": {"bot": bot, "rerun": "/qodo-review" if "qodo" in bot else ""},
         "usage": {"command": preset.get("usage", "npx -y cclimits@latest --cached"), "limit": 80},
+        "audits": {"merge": True},
     }
     save(cfg)
     render(cfg)

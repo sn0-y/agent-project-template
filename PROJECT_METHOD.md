@@ -15,6 +15,7 @@ and the gates stay fixed; only the depth changes with project size.
 - [Tracks](#tracks)
 - [Phases](#phases)
 - [The build loop](#the-build-loop)
+- [Audits](#audits)
 - [Definition of Done and task rules](#definition-of-done-and-task-rules)
 - [Labels](#labels)
 - [Working with AI](#working-with-ai)
@@ -30,7 +31,7 @@ and the gates stay fixed; only the depth changes with project size.
 - **One phase at a time.** A phase ends only when its gate is met, and the session stops there for the owner. Nothing from a later phase is written early: a plan built on unanswered questions gets redone.
 - **Small, visible progress.** Tasks take a day or less and ship as reviewed pull requests.
 - **Evidence over claims.** A criterion is met when a test or a recorded observation shows it. Passing checks show the code holds together, not that a requirement is met.
-- **Agents propose, the owner decides.** Agents draft, implement, verify and review; approvals, merges, releases and anything live stay with the owner.
+- **Agents propose, the owner decides.** Agents draft, implement, verify and review; approvals, merges, releases and anything live stay with the owner. The one exception is a low-risk [audit](#audits) pull request.
 - **New ideas go to the backlog.** Only the owner can pull one into the open milestone, and then it follows [scope changes](#4--build).
 - **Improve the method, not mid-project.** Changes to this document happen at the retro.
 
@@ -82,7 +83,7 @@ No `plan.md`, `next-session.md`, `CHANGELOG.md` or `retro.md`: their GitHub equi
 | --- | --- | --- |
 | **Owner** | Decides go/no-go, answers clarify questions, accepts decisions, signs off, merges, tags, deploys, runs migrations and live checks | Lets an unreviewed change reach the default branch |
 | **Integrator** | One designated session or person: creates milestones and issues, updates the Build gate, owns shared contracts, dependencies, lockfiles and root docs, runs gate tasks | Changes scope without the owner |
-| **Agent session** | Claims one ready task, implements it in its own worktree, verifies, opens a PR, resolves review | Merges without the owner's word for that PR, pushes to the default branch, touches live services or secrets |
+| **Agent session** | Claims one ready task, implements it in its own worktree, verifies, opens a PR, resolves review | Merges without the owner's word for that PR (low-risk audit PRs excepted), pushes to the default branch, touches live services or secrets |
 | **Reviewer** | A review bot and/or an independent session: reviews every PR diff | Approves its own author's work |
 
 ## Tracks
@@ -148,7 +149,7 @@ One milestone at a time, inside its appetite. See [the build loop](#the-build-lo
 
 ### 5 · Release
 Move the build into production so it runs without anyone watching.
-**Do:** draft a GitHub release with generated notes (it is the changelog); the owner tags `vX.Y.Z`, deploys and publishes. Full: add handover notes to the release. Record the unattended-operation check on the epic. Then cool down for 1–2 days.
+**Do:** draft a GitHub release with generated notes (it is the changelog); the owner tags `vX.Y.Z`, deploys and publishes. Full: add handover notes to the release. Record the unattended-operation check on the epic. Then cool down for 1–2 days and run the [audit](#audits) that is due.
 **Gate:** runs in production unattended. Full: client sign-off comment.
 
 ### 6 · Maintain
@@ -166,8 +167,19 @@ Keep it running and feed new work back through the spec.
 5. **Deliver.** Commit with `(#issue)`, push, open a PR to the default branch with the evidence table. `Closes #n` only when every criterion has evidence.
 6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; fix or explain each finding; defer only into linked `finding` issues. A PR isn't handed over while either is still running.
 7. **Merge.** The owner reviews and merges. An agent merges only when the owner says so for that PR, and only once checks and review are done. CI runs the integration gate again on the default branch, because PRs that pass alone can fail together.
-8. **Clean up.** After the merge, run `.agents/bin/workspace sweep` from the main checkout. It removes merged worktrees with their test services and branches, and keeps anything unmerged or uncommitted. `workspace new` does the same first, so merges made on GitHub are caught too.
+8. **Clean up.** After the merge, run `.agents/bin/workspace sweep` from the main checkout. It removes merged worktrees with their test services and branches, and keeps anything unmerged or uncommitted. It then closes issues whose work has merged and epics whose sub-issues are all closed, and lists issues that may be done: check those against the code and close the finished ones. `workspace new` does the same first, so merges made on GitHub are caught too.
 9. **Pause.** Unfinished work gets a Handoff comment before the session ends.
+
+## Audits
+
+An audit cleans up what exists: CI speed, tests, stale issues, unneeded code, compute, costs, speed or a mistake agents repeat. `.agents/bin/audits` reads the project's state and says which are due. The `-audit` skill says how to run one.
+
+- **Between milestones only.** An audit waits while a task is claimed or an open milestone has started. The release skill starts the due one during the cool-down, and a session with no ready task does too.
+- **One at a time.** The one that has waited longest goes first. It returns only if its signal is still there after another milestone or 30 days.
+- **A small wave, not a swarm.** One session does the audit. Up to three fixes run side by side when their files don't overlap.
+- **Findings follow the plan.** Up to three pull requests per audit; everything else becomes a `backlog` issue.
+- **Merging.** An agent merges its own audit pull request when it is low risk, checks and review are done, and it touches nothing sensitive; the skill lists what counts. `"audits": {"merge": false}` in `.agents/project.json` keeps every merge with the owner.
+- **Closing.** Finished, duplicate and overtaken issues are closed without asking, with the evidence in a comment. Age alone is never a reason, and the owner's own issues stay open.
 
 ## Definition of Done and task rules
 
@@ -189,7 +201,7 @@ Keep it running and feed new work back through the spec.
 
 ## Labels
 
-`intake`, `epic`, `task`, `gate`, `decision`, `accepted`, `in-progress`, `needs-owner`, `finding`, `bug`, `backlog`, `retro`. Created by `.agents/bin/project github`. Milestones carry the plan; labels carry the state.
+`intake`, `epic`, `task`, `gate`, `decision`, `accepted`, `in-progress`, `needs-owner`, `finding`, `bug`, `backlog`, `retro`, `audit`. Created by `.agents/bin/project github`. Milestones carry the plan; labels carry the state.
 
 ## Working with AI
 
@@ -199,10 +211,10 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 | --- | --- | --- |
 | Intake, Define | Drafts the brief and EARS criteria, runs the clarify pass | Decides every answer, signs off |
 | Design, Plan | Drafts the design, decision issues and prototype, then milestones, tasks and waves | Accepts decisions, approves the prototype, then the plan |
-| Build | Implements one task at a time, writes tests from criteria, verifies, reviews | Reviews and merges every PR |
+| Build | Implements one task at a time, writes tests from criteria, verifies, reviews | Reviews and merges PRs |
 | Release, Maintain | Drafts release notes and the retro, updates the spec first for changes | Tags, deploys, signs off, agrees method changes |
 
-**Skills.** `.agents/bin/project init` generates one skill per job, prefixed with the project's short name: `-usage`, `-define`, `-task`, `-verify`, `-ui-check` (projects with a UI), `-review`, `-handoff`, `-release`. They are short on purpose: each step is a sentence an agent can follow without interpretation. Lessons learned go below the keep line of the relevant skill, where re-rendering preserves them.
+**Skills.** `.agents/bin/project init` generates one skill per job, prefixed with the project's short name: `-usage`, `-define`, `-task`, `-verify`, `-ui-check` (projects with a UI), `-review`, `-handoff`, `-release`, `-audit`. They are short on purpose: each step is a sentence an agent can follow without interpretation. Lessons learned go below the keep line of the relevant skill, where re-rendering preserves them.
 
 **Session limits.**
 
@@ -236,6 +248,7 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 | Wrong setup | The owner answers the setup questions at Intake; `status` reports a review bot the settings don't name |
 | Agents colliding | One claimed task per worktree; waves without shared files; integrator owns shared files |
 | Agents claiming success | PASS/FAIL/BLOCKED/NOT RUN evidence, review on every PR, owner merges |
+| Issues left open after a merge | `workspace sweep` and `new` close finished ones; the triage audit checks the rest |
 | Lost context | Handoff comments; everything in the repo or on GitHub |
 | Process drift | Method changes only at the retro |
 

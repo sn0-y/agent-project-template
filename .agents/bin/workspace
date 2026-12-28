@@ -8,7 +8,7 @@
   workspace full [BASE]       integration gate (PR checks, gate tasks)
   workspace exec COMMAND...   any command with only the allowed environment
   workspace clean             remove this checkout's containers and volumes
-  workspace sweep             remove merged worktrees with their services and branches
+  workspace sweep             remove merged worktrees with their services and branches, close finished issues
 """
 import hashlib
 import os
@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from agentlib import ROOT, SECRET_ALLOWED, SECRET_FILE, die, git, load, services_name  # noqa: E402
+from leftovers import tidy  # noqa: E402
 from sweep import sweep  # noqa: E402
 
 BIN = ROOT / ".agents" / "bin"
@@ -34,7 +35,8 @@ def new(branch=None, path=None):
     if not branch or not path:
         die(__doc__)
     cfg = load()
-    sweep(cfg, STARTED_IN, quiet=True)
+    if sweep(cfg, STARTED_IN, quiet=True):
+        tidy(cfg, quiet=True)
     main = cfg.get("default_branch", "main")
     start = main
     if git("remote", "get-url", "origin", check=False):
@@ -131,7 +133,8 @@ def main(argv):
         return new(*args)
     cfg = load()
     if cmd == "sweep":
-        sys.exit(0 if sweep(cfg, STARTED_IN) else 1)
+        swept = sweep(cfg, STARTED_IN)
+        sys.exit(0 if tidy(cfg) and swept else 1)
     linked = (ROOT / ".git").is_file()
     if not linked and os.environ.get("GITHUB_ACTIONS") != "true":
         die("Use a linked worktree: .agents/bin/workspace new BRANCH PATH")

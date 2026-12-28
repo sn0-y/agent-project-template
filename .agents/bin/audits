@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Which audit is due, judged from GitHub and Git. The <prefix>-audit skill says how to run one.
+
+  audits           what is due and why, and whether to run it now or wait
+  audits --next    only the key of the audit to run now; empty when there is none
+
+An audit runs between milestones, never during one. A run is recorded as an issue labelled "audit" and titled
+"Audit: KEY". It comes back when a milestone has closed since, or after 30 days, if its signal is still there.
+Change a limit under "audits" in .agents/project.json.
+"""
+import json
+import statistics
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from agentlib import ROOT, git, load  # noqa: E402
+
+LIMITS = {"full_minutes": 10, "reruns": 3, "open_items": 25, "stale_days": 30, "changed_lines": 3000,
+          "again_days": 30}
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+NOT_CODE = [":(exclude,glob)**/*lock*", ":(exclude,glob)**/*.snap", ":(exclude,glob)**/*.svg", ":(exclude).agents"]
+
+
+def when(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def due(state, limits):
+    """[(key, why)], the one to run first at the top."""
+    now, last = state["now"], state["last"]
+
+    def since(key, dates):
+        return sum(1 for d in dates if key not in last or d > last[key])
+
+    signals = []  # in order of urgency
+    if state["full_minutes"] and statistics.median(state["full_minutes"]) > limits["full_minutes"]:
+        signals.append(("ci", f"a typical full CI run takes {statistics.median(state['full_minutes']):.0f} minutes"))
+    if state["reruns"] >= limits["reruns"]:
+        signals.append(("tests", f"{state['reruns']} CI runs were repeated in 30 days"))
+    if state["open_items"] > limits["open_items"]:
+        signals.append(("triage", f"{state['open_items']} open issues and pull requests"))
+    elif state["oldest"] and now - state["oldest"] > timedelta(days=limits["stale_days"]):
+        signals.append(("triage", f"something open was last touched {(now - state['oldest']).days} days ago"))
+    if state["lines"] > limits["changed_lines"]:
+        signals.append(("codebase", f"{state['lines']} lines changed"))
+    if since("costs", state["releases"]):
+        signals.append(("costs", "a release went out"))
+    if since("speed", state["releases"]):
+        signals.append(("speed", "a release went out"))
+    if since("compute", state["closed"]) >= 2:
+        signals.append(("compute", "two milestones closed"))
+    if since("evals", state["retros"]) >= 2:
+        signals.append(("evals", "two retros to compare"))
+
+    def again(key):
+        return since(key, state["closed"]) or now - last.get(key, now) > timedelta(days=limits["again_days"]) or key not in last
+
+    never = datetime.min.replace(tzinfo=timezone.utc)
+    return sorted((s for s in signals if again(s[0])), key=lambda s: last.get(s[0], never))
+
+
+def wait_for(state):
+    """What an audit has to wait for, or "" when it can run now."""
+    if state["claimed"]:
+        return "work in progress to finish"
+    if not state["closed"]:
+        return "the first milestone to close"
+    if state["started"]:
+        return "the open milestone to close"
+    return ""
+
+
+def gh(*args):
+    result = subprocess.run(["gh", *args], cwd=ROOT, text=True, capture_output=True, timeout=60)
+    if result.returncode:
+        raise SystemExit(f"audits: gh {' '.join(args[:2])} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def listed(*args):
+    return json.loads(gh(*args) or "[]")
+
+
+def full_minutes():
+    """How long the full gate took in the last ten successful runs, without time spent waiting for a runner."""
+    if ".github/workflows/verify.yml" not in gh("workflow", "list", "--json", "path"):
+        return [], 0
+    month = (datetime.now(timezone.utc) - timedelta(days=30)).date().isoformat()
+    good = listed("run", "list", "--workflow", "verify.yml", "--status", "success", "--limit", "10", "--json", "databaseId")
+    recent = listed("run", "list", "--workflow", "verify.yml", "--created", f">={month}", "--limit", "500", "--json", "attempt")
+
+    def jobs(run):
+        found = json.loads(gh("api", f"repos/{{owner}}/{{repo}}/actions/runs/{run['databaseId']}/jobs"))["jobs"]
+        return [(when(j["completed_at"]) - when(j["started_at"])).total_seconds() / 60
+                for j in found if "full" in j["name"] and j["conclusion"] == "success"]
+
+    with ThreadPoolExecutor(5) as pool:
+        return [m for found in pool.map(jobs, good) for m in found], sum(1 for run in recent if run["attempt"] > 1)
+
+
+def changed_lines(main, start):
+    ref = next((r for r in (f"origin/{main}", main) if git("rev-parse", "--verify", "--quiet", r, check=False, cwd=ROOT)), None)
+    if not ref:
+        return 0
+    base = start and git("rev-list", "-1", f"--before={start.isoformat()}", ref, check=False, cwd=ROOT)
+    stat = git("diff", "--numstat", base or EMPTY_TREE, ref, "--", ".", *NOT_CODE, check=False, cwd=ROOT) or ""
+    return sum(int(n) for line in stat.splitlines() for n in line.split("\t")[:2] if n.isdigit())
+
+
+def gather(cfg):
+    with ThreadPoolExecutor(8) as pool:
+        ask = pool.submit
+        runs = ask(full_minutes)
+        audits = ask(listed, "issue", "list", "--label", "audit", "--state", "all", "--limit", "200", "--json", "title,createdAt")
+        miles = ask(listed, "api", "repos/{owner}/{repo}/milestones?state=all&per_page=100")
+        claimed = ask(listed, "issue", "list", "--label", "in-progress", "--limit", "100", "--json", "number")
+        issues = ask(listed, "issue", "list", "--limit", "500", "--json", "updatedAt")
+        prs = ask(listed, "pr", "list", "--limit", "500", "--json", "updatedAt")
+        releases = ask(listed, "release", "list", "--exclude-drafts", "--limit", "50", "--json", "publishedAt")
+        retros = ask(listed, "issue", "list", "--label", "retro", "--state", "all", "--limit", "100", "--json", "createdAt")
+        last = {}
+        for issue in audits.result():
+            if issue["title"].startswith("Audit: "):
+                key = issue["title"].split()[1]
+                last[key] = max(when(issue["createdAt"]), last.get(key, when(issue["createdAt"])))
+        closed = sorted(when(m["closed_at"]) for m in miles.result() if m["closed_at"])
+        touched = [when(i["updatedAt"]) for i in issues.result() + prs.result()]
+        minutes, reruns = runs.result()
+        start = last.get("codebase") or (closed[-2] if len(closed) > 1 else None)
+        return {"now": datetime.now(timezone.utc), "last": last, "closed": closed,
+                "started": any(m["state"] == "open" and m["closed_issues"] for m in miles.result()),
+                "claimed": len(claimed.result()), "full_minutes": minutes, "reruns": reruns,
+                "open_items": len(touched), "oldest": min(touched, default=None),
+                "lines": changed_lines(cfg.get("default_branch", "main"), start),
+                "releases": [when(r["publishedAt"]) for r in releases.result()],
+                "retros": [when(r["createdAt"]) for r in retros.result()]}
+
+
+def main(argv):
+    if argv not in ([], ["--next"]):
+        print(__doc__)
+        return 0 if argv in (["-h"], ["--help"]) else 1
+    cfg = load()
+    limits = LIMITS | {k: v for k, v in cfg.get("audits", {}).items() if k in LIMITS}
+    state = gather(cfg)
+    found, wait = due(state, limits), wait_for(state)
+    if argv:
+        print(found[0][0] if found and not wait else "")
+    elif not found:
+        print("none due")
+    else:
+        for key, why in found:
+            print(f"{key}\t{why}")
+        print(f"Wait for {wait}." if wait else f"Run {found[0][0]} now with {cfg['slug']}-audit, and only that one.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

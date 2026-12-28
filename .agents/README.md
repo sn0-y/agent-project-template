@@ -37,6 +37,11 @@ merged pull request, has uncommitted or untracked files, is locked, or is the on
 an answer from GitHub or Docker it stays too. An origin branch stays if it has newer commits or an
 open pull request targets it. Sweep needs the GitHub CLI.
 
+Then it closes finished issues: those a merged pull request closes, those with every criterion ticked after a
+"Part of #n" pull request merged, and epics whose sub-issues are all closed. Issues labelled `gate`,
+`needs-owner`, `intake` or `decision` stay, and so does one that was reopened. It lists issues that may be done
+but need a look. To see what it would do, run `python3 .agents/bin/leftovers.py --dry-run`.
+
 To drop unmerged work, run `.agents/bin/workspace clean` in the worktree and then `git worktree remove`.
 `clean` deletes only this checkout's containers and volumes.
 
@@ -72,6 +77,7 @@ The single place that makes the workflow fit a stack. After editing it run
 | `guard.protected_paths[]` | Regexes for owner-only files the commit hook refuses (migrations, generated clients) |
 | `ui` | `enabled` adds the `-ui-check` skill; `paths`, `widths`, `browsers` (the only ones checked) |
 | `review` | `bot` login that reviews PRs (`none`: human or fresh-session review; blank: undecided, and `status` warns if a bot comments), `rerun` comment |
+| `audits` | `merge` (default true): agents may merge their own low-risk audit PRs. Optional limits: `full_minutes` (10), `reruns` in 30 days (3), `open_items` (25), `stale_days` (30), `changed_lines` (3000), `again_days` (30) |
 | `usage` | Quota command and session limit percent |
 
 Example services block for Postgres:
@@ -106,6 +112,14 @@ healthcheck:
   one, and never build the app twice in one gate. Mark the suite `exclusive`, and limit local workers when
   memory is short.
 - **Checks that run in both gates:** mark the slow ones `ci_once` when both CI jobs are required to merge.
+
+## Audits
+
+    .agents/bin/audits          # which cleanup is due, why, and whether to run it now
+
+It only reads. Nothing starts by itself: an agent runs the audit in a session, after a milestone closes or
+when no task is ready. The `-audit` skill holds the instructions for each one. Setting up how long your agent
+tools keep their history is not an audit, because it changes your machine: do that once yourself.
 
 ## Your own CI runner
 
