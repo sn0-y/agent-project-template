@@ -20,8 +20,28 @@ project hooks in `/hooks` and approve only the reviewed commands. Restart after 
 
 Stage only intended files. The commit hook rejects unstaged changes and untracked files so
 verification sees exactly the staged content. Run `.agents/bin/test-hooks` to exercise the
-adapters without a model. Run `.agents/bin/workspace clean` before removing a worktree: it
-deletes only this checkout's containers and volumes.
+adapters without a model.
+
+### Cleaning up after a merge
+
+`.agents/bin/workspace new` first removes worktrees whose pull request has merged. Run
+`.agents/bin/workspace sweep` to do it at any time. For each merged worktree it deletes the test
+containers, networks and volumes, the worktree, the local branch, and the origin branch if GitHub
+hasn't already. It prints what it removed and why anything stayed.
+
+**Ignored files such as `tmp/`, screenshots and test results go with the worktree, even if it is still
+open in an editor.** Move what you want to keep, or run `git worktree lock PATH`.
+
+A worktree stays when its branch has an open pull request or none, has commits that weren't in the
+merged pull request, has uncommitted or untracked files, is locked, or is the one you are in. Without
+an answer from GitHub or Docker it stays too. An origin branch stays if it has newer commits or an
+open pull request targets it. Sweep needs the GitHub CLI.
+
+To drop unmerged work, run `.agents/bin/workspace clean` in the worktree and then `git worktree remove`.
+`clean` deletes only this checkout's containers and volumes.
+
+`project init` also turns on GitHub's own "Automatically delete head branches". In a project that
+already exists, `.agents/bin/project github` turns it on.
 
 For a terminal session, launch the agent through the wrapper so it starts without inherited
 API keys: `.agents/bin/workspace exec claude`, `.agents/bin/workspace exec codex` or

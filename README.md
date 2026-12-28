@@ -70,7 +70,7 @@ docs-only commits work from day one. Change anything in `.agents/project.json` a
 1. `<prefix>-usage` reads the quota window; the session stays under the limit and never starts work it cannot finish before reset.
 2. `.agents/bin/waves` shows what can run side by side. `<prefix>-task` picks a ready issue from the open milestone, claims it on GitHub and starts a clean linked worktree.
 3. The agent implements against the issue's EARS criteria, then `<prefix>-verify` runs the task gate through a credential-free wrapper and walks a checklist of every surface the change can reach.
-4. `<prefix>-review` opens a PR with an evidence table, waits for CI and the review bot, resolves every finding. The owner merges.
+4. `<prefix>-review` opens a PR with an evidence table, waits for CI and the review bot, resolves every finding. The owner merges. The next `workspace new` removes the merged worktree, its test services and its branches.
 5. Unfinished work ends with a `<prefix>-handoff` comment so the next session never starts cold.
 
 ## Requirements

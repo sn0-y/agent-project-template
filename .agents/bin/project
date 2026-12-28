@@ -26,7 +26,7 @@ from agentlib import CONFIG, ROOT, die  # noqa: E402
 TEMPLATES = ROOT / ".agents" / "templates"
 KEEP = "<!-- keep: project notes -->"
 GENERATED = "Generated from .agents/templates by .agents/bin/project render"
-TEMPLATE_ONLY = [".github/workflows/template.yml", ".agents/bin/test-template"]
+TEMPLATE_ONLY = [".github/workflows/template.yml", ".agents/bin/test-template", ".agents/bin/test-sweep"]
 
 BASE_ENV = ["TERM", "HOME", "PATH", "CI", "LANG", "LC_ALL", "USER", "TMPDIR"]
 
@@ -282,6 +282,11 @@ def github(cfg):
     for name, color, description in LABELS:
         gh("label", "create", name, "--color", color, "--description", description, "--force")
     print(f"labels ready on {repo}")
+    if gh("api", "-X", "PATCH", f"repos/{repo}", "-F", "delete_branch_on_merge=true",
+          "--jq", ".delete_branch_on_merge", check=False) == "true":
+        print("GitHub deletes a branch when its pull request merges")
+    else:
+        print("note: could not turn on 'Automatically delete head branches'. A repository admin can do it in Settings.")
 
     gate = gh("issue", "list", "--label", "gate", "--state", "open", "--search", "in:title Build gate",
               "--json", "number", "--jq", ".[0].number // empty")
