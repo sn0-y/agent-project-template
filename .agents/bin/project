@@ -180,7 +180,7 @@ def yaml_steps(steps):
     lines = []
     for step in steps:
         first = True
-        for key in ("name", "uses", "run"):
+        for key in ("name", "if", "uses", "run"):
             if key in step:
                 lines.append(f"      {'- ' if first else '  '}{key}: {step[key]}")
                 first = False
@@ -522,7 +522,7 @@ Next:
      Then review the changes, and commit and push this bootstrap commit to {branch}.
      It holds the setup only, no requirements or design. It is the only direct push:
      after it, add a ruleset that requires pull requests
-     and the "verify (fast)" and "verify (full)" checks (see .agents/README.md).
+     and the "verify (fast)" check (see .agents/README.md).
   2. Run .agents/bin/project github if it was skipped, then .agents/bin/owner-check.{runner_step}
   3. Start the first session from a linked worktree:
        .agents/bin/workspace new define/intake ../{ROOT.name}-intake

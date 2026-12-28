@@ -5,7 +5,7 @@
   workspace setup             worktree hooks and this checkout's own services
   workspace check             hook path and service ports
   workspace fast [BASE]       task gate (before every commit)
-  workspace full [BASE]       integration gate (PR checks, gate tasks)
+  workspace full [BASE]       integration gate (default branch, gate tasks)
   workspace exec COMMAND...   any command with only the allowed environment
   workspace clean             remove this checkout's containers and volumes
   workspace sweep             remove merged worktrees with their services and branches, close finished issues

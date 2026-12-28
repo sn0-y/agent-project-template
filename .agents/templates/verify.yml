@@ -14,13 +14,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
+    name: verify (${{ github.event_name == 'pull_request' && 'fast' || 'full' }})
     runs-on: {{runs_on}}
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        # A merge has no diff to scope the fast gate by, so it gets the full gate only.
-        gate: ${{ fromJSON(github.event_name == 'push' && '["full"]' || '["fast", "full"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,8 +26,6 @@ jobs:
       - run: .agents/bin/test-hooks
       - run: .agents/bin/workspace setup
       - run: .agents/bin/test-workspace
-      # Both jobs run on the same commit, so the full gate leaves checks marked ci_once to the fast one.
-      # A merge has no fast job: there the full gate runs everything.
-      - run: .agents/bin/workspace ${{ matrix.gate }} ${{ matrix.gate == 'full' && github.event_name != 'push' && '--split' || '' }} ${{ github.event.pull_request.base.sha || 'origin/{{default_branch}}' }}
+      - run: .agents/bin/workspace ${{ github.event_name == 'pull_request' && 'fast' || 'full' }} ${{ github.event.pull_request.base.sha || 'origin/{{default_branch}}' }}
       - if: always()
         run: .agents/bin/workspace clean

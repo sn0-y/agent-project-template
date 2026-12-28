@@ -12,9 +12,9 @@ description: Runs and reports the repo checks in two tiers, a fast task gate and
 | Gate | Who and when | Command | Covers |
 | --- | --- | --- | --- |
 | **Task** | Every provider, before every commit | `.agents/bin/workspace fast` | Checks with the fast gate in `.agents/project.json`, scoped to the diff where configured |
-| **Integration** | Gate tasks and PR checks | `.agents/bin/workspace full` | Every full-gate check: whole suite, build, acceptance |
+| **Integration** | Gate tasks, default branch pushes and manual runs | `.agents/bin/workspace full` | Every full-gate check: whole suite, build, acceptance |
 
-While you work, run single tests through `.agents/bin/workspace exec COMMAND`. Run the task gate once the change is ready, not after every edit. The pre-commit hook runs it again, and counts checks marked `reuse` that passed on exactly the same files within the last hour. CI runs both gates, and runs a check marked `ci_once` in the fast job only.
+While you work, run single tests through `.agents/bin/workspace exec COMMAND`. Run the task gate once the change is ready, not after every edit. The pre-commit hook runs it again, and counts checks marked `reuse` that passed on exactly the same files within the last hour. PRs run the fast gate against the PR base. Require a passing full run on the milestone commit before closing or releasing it.
 
 Paste the summary block into your report unedited.
 
