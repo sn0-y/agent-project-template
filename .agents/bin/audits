@@ -9,6 +9,7 @@ An audit runs between milestones, never during one. A run is recorded as an issu
 Change a limit under "audits" in .agents/project.json.
 """
 import json
+import re
 import statistics
 import subprocess
 import sys
@@ -85,6 +86,16 @@ def listed(*args):
     return json.loads(gh(*args) or "[]")
 
 
+def paged(path):
+    return [item for page in listed("api", "--paginate", "--slurp", path) for item in page]
+
+
+def building(gates):
+    """Whether the Build gate says a milestone is under way. Its template has a Phase line; without one, unknown."""
+    bodies = [g["body"] or "" for g in gates if g["title"].strip().lower() == "build gate"]
+    return any(re.search(r"(?mi)^\W*Phase:\W*build\b", body) for body in bodies)
+
+
 def full_minutes():
     """How long the full gate took in the last ten successful runs, without time spent waiting for a runner."""
     if ".github/workflows/verify.yml" not in gh("workflow", "list", "--json", "path"):
@@ -106,8 +117,8 @@ def changed_lines(main, start):
     ref = next((r for r in (f"origin/{main}", main) if git("rev-parse", "--verify", "--quiet", r, check=False, cwd=ROOT)), None)
     if not ref:
         return 0
-    base = start and git("rev-list", "-1", f"--before={start.isoformat()}", ref, check=False, cwd=ROOT)
-    stat = git("diff", "--numstat", base or EMPTY_TREE, ref, "--", ".", *NOT_CODE, check=False, cwd=ROOT) or ""
+    base = start and git("rev-list", "-1", f"--before={start.isoformat()}", ref, cwd=ROOT)
+    stat = git("diff", "--numstat", base or EMPTY_TREE, ref, "--", ".", *NOT_CODE, cwd=ROOT)
     return sum(int(n) for line in stat.splitlines() for n in line.split("\t")[:2] if n.isdigit())
 
 
@@ -116,7 +127,8 @@ def gather(cfg):
         ask = pool.submit
         runs = ask(full_minutes)
         audits = ask(listed, "issue", "list", "--label", "audit", "--state", "all", "--limit", "200", "--json", "title,createdAt")
-        miles = ask(listed, "api", "repos/{owner}/{repo}/milestones?state=all&per_page=100")
+        miles = ask(paged, "repos/{owner}/{repo}/milestones?state=all&per_page=100")
+        gates = ask(listed, "issue", "list", "--label", "gate", "--limit", "100", "--json", "title,body")
         claimed = ask(listed, "issue", "list", "--label", "in-progress", "--limit", "100", "--json", "number")
         issues = ask(listed, "issue", "list", "--limit", "500", "--json", "updatedAt")
         prs = ask(listed, "pr", "list", "--limit", "500", "--json", "updatedAt")
@@ -132,7 +144,7 @@ def gather(cfg):
         minutes, reruns = runs.result()
         start = last.get("codebase") or (closed[-2] if len(closed) > 1 else None)
         return {"now": datetime.now(timezone.utc), "last": last, "closed": closed,
-                "started": any(m["state"] == "open" and m["closed_issues"] for m in miles.result()),
+                "started": building(gates.result()) or any(m["state"] == "open" and m["closed_issues"] for m in miles.result()),
                 "claimed": len(claimed.result()), "full_minutes": minutes, "reruns": reruns,
                 "open_items": len(touched), "oldest": min(touched, default=None),
                 "lines": changed_lines(cfg.get("default_branch", "main"), start),

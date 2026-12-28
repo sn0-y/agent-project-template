@@ -39,13 +39,23 @@ assert wait() == ""
 assert "in progress" in wait(claimed=1)
 assert "open milestone" in wait(started=True), "another milestone closing is no reason to interrupt this one"
 assert "first milestone" in wait(closed=[])
+def gate(body, title="Build gate"): return audits.building([{"title": title, "body": body}])
+assert gate("**Phase:** Build") and gate("x\n**Phase:** build, wave 2\n")
+assert not gate("**Phase:** Release") and not gate("In Build, sessions take tasks") and not gate("**Phase:** Build", "I1 gate") and not gate(None)
+# A long list arrives in pages, and a failed diff is an error, never "nothing changed".
+audits.gh = lambda *args: '[[{"n": 1}], [{"n": 2}]]' if "--paginate" in args else "[]"
+assert audits.paged("x") == [{"n": 1}, {"n": 2}]
+real, audits.git = audits.git, lambda *args, check=True, cwd=None: real("diff", "no-such-ref", "--", check=check, cwd=cwd) if args[0] == "diff" else "main"
+try: audits.changed_lines("main", None)
+except SystemExit: pass
+else: raise AssertionError("a failed diff counted as zero lines")
 
 # ---- issues
-def pr(number=5, state="MERGED", base="main", closes=False, day=10, repo="me/demo"):
+def pr(number=5, state="MERGED", base="main", closes=False, day=10, repo="me/demo", merged=None):
     return {"willCloseTarget": closes, "source": {"number": number, "state": state, "baseRefName": base,
-            "createdAt": f"2026-06-{day:02}T00:00:00Z", "repository": {"nameWithOwner": repo}}}
-def issue(*prs, labels=("task",), body="", subs=(0, 0), reopened=0):
-    return {"number": 1, "title": "x", "createdAt": "2026-06-05T00:00:00Z", "body": body,
+            "createdAt": f"2026-06-{day:02}T00:00:00Z", "mergedAt": f"2026-06-{merged or day:02}T00:00:00Z", "repository": {"nameWithOwner": repo}}}
+def issue(*prs, labels=("task",), body="", subs=(0, 0), reopened=0, touched="2026-06-05T00:00:00Z"):
+    return {"number": 1, "title": "x", "state": "OPEN", "updatedAt": touched, "createdAt": "2026-06-05T00:00:00Z", "body": body,
             "labels": {"nodes": [{"name": l} for l in labels]}, "subIssuesSummary": {"completed": subs[0], "total": subs[1]},
             "references": {"nodes": list(prs)}, "reopened": {"totalCount": reopened}}
 def verdict(*args, **kw): return leftovers.decide(issue(*args, **kw), "me/demo", "main")[0]
@@ -56,6 +66,13 @@ assert verdict(pr(), body=done) == "close", "Part of, with every criterion ticke
 assert verdict(body=done) == "keep", "ticked, but nothing merged"
 assert verdict(pr(), body=half) == "check" and verdict(pr()) == "check"
 assert verdict(pr(day=1)) == "keep", "the pull request is older: it only led to this issue"
+assert verdict(pr(day=1), body=done) == "check", "ticked, but the only merged pull request is older than the issue"
+assert verdict(pr(day=1, merged=9), body=done) == "close", "opened before the issue, merged after it"
+for marker in ("+", "*", "1.", "2)", "> -", "  -"):
+    assert verdict(pr(), body=f"- [x] a\n{marker} [ ] b") == "check", f"unticked criterion written with {marker}"
+fresh = datetime.now(timezone.utc).isoformat()
+assert verdict(pr(), body=done, labels=("task", "in-progress"), touched=fresh) == "keep", "someone is working on it"
+assert verdict(pr(), body=done, labels=("task", "in-progress")) == "close", "a forgotten label"
 assert verdict(pr(closes=True), pr(6, state="OPEN"), body=done) == "keep", "work is still under way"
 assert verdict(pr(state="CLOSED"), body=done) == "keep"
 assert verdict(pr(closes=True, base="feat/big"), body=done) == "keep", "not on the default branch yet"
@@ -78,9 +95,16 @@ def fake(*args):
         if n in parent: world[parent[n]]["subIssuesSummary"]["completed"] += 1
     return '[{"number": 8}]' if "closed" in args else ""
 leftovers.gh, leftovers.open_issues = fake, lambda: ("me/demo", [dict(i) for i in world.values()])
+leftovers.reread = lambda n: dict(world[n]) if n in world else {"state": "CLOSED"}
 assert leftovers.tidy({"default_branch": "main"}, dry_run=True) and len(world) == 3 and not any("edit" in c or "close" in c for c in calls)
 assert leftovers.tidy({"default_branch": "main"}) and world == {}
 assert ("issue", "edit", "8", "--remove-label", "in-progress") in calls
+# Something changed after the list was read: a new pull request, a protecting label, or the issue was reopened.
+calls.clear(); listed = issue(pr(closes=True)); leftovers.open_issues = lambda: ("me/demo", [listed])
+for now_is in (issue(pr(closes=True), pr(6, state="OPEN")), issue(pr(closes=True), labels=("needs-owner",)), issue(pr(closes=True)) | {"state": "CLOSED"}):
+    leftovers.reread = lambda n: now_is if n == 1 else {"state": "OPEN"}
+    assert leftovers.tidy({"default_branch": "main"})
+assert not any("close" in c or "edit" in c for c in calls), calls
 def down(*args): raise leftovers.Unavailable("gh failed: offline")
 leftovers.open_issues = down
 assert leftovers.tidy({"default_branch": "main"}) is False

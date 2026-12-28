@@ -1,4 +1,4 @@
-Closes #  <!-- once per issue that is finished, when every criterion has evidence. "Part of #" leaves an issue open -->
+Closes #  <!-- once per issue that is finished, when every criterion has evidence. "Part of #" leaves an issue open until all its criteria are ticked -->
 
 Milestone / requirement IDs:
 

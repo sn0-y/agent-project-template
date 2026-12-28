@@ -7,7 +7,7 @@ description: Clean up between milestones with one audit of CI speed, tests, stal
 
 An audit improves what exists. It adds no features and never runs during a milestone.
 
-**Start.** Check {{slug}}-usage. Run .agents/bin/audits and take the audit it says to run now; if it says wait, stop, unless the owner asked for one. Open an issue titled `Audit: KEY` with the labels audit and in-progress, so no other session starts it.
+**Start.** Check {{slug}}-usage. Run .agents/bin/audits and take the audit it says to run now; if it says wait, stop. It can miss a milestone whose first task is still open, so also stop if the pinned Build gate says one is being built. Only the owner asking for an audit overrides either. Open an issue titled `Audit: KEY` with the labels audit and in-progress. Then list the open issues labelled audit: if another session opened one before yours, close yours and stop.
 
 **Work alone by default.** Audits read the same history and code, so extra agents mostly repeat each other. Use more sessions only as a wave: up to three fixes whose files don't overlap, one each, at most {{max_sessions}} at once. Never give two agents the same question.
 
@@ -31,7 +31,7 @@ Say on the pull request why it qualifies, merge it, then run .agents/bin/workspa
 
 **tests.** Remove tests that waste time. Get a baseline: total time, and which tests fail without a code change, from repeated runs and the last 30 days of CI. Keep every test that caught a real mistake. Delete or trim tests that can't fail, repeat what the types prove, test the framework, or check that a removed feature is gone. Fix the cause of a flaky test that guards something real. Never weaken one that covers an acceptance criterion.
 
-**triage.** Close what is finished, without asking. Run `python3 .agents/bin/leftovers.py`, then read every open issue and pull request in full and check it against the code, recent commits and closed items. Close it when it is done, a duplicate, overtaken by a later decision or no longer possible. Age alone is no reason: the backlog holds ideas the owner chose to keep. Leave alone anything labelled gate, needs-owner, intake or decision, anything claimed, and tasks still to be done in an open milestone. Look for new activity right before closing. Comment the evidence, that this was an automated check, and that it can be reopened. List what you closed and the five least certain on the audit issue.
+**triage.** Close what is finished, without asking. Run `python3 .agents/bin/leftovers.py`, then read every open issue and pull request in full and check it against the code, recent commits and closed items. Close it when it is done, a duplicate, overtaken by a later decision or no longer possible. Age alone is no reason: the backlog holds ideas the owner chose to keep. Leave alone anything labelled gate, needs-owner, intake or decision, anything claimed with activity in the last day, and tasks still to be done in an open milestone. Look for new activity right before closing. Comment the evidence, that this was an automated check, and that it can be reopened. List what you closed and the five least certain on the audit issue.
 
 **codebase.** Find code nobody needs: wrappers that do nothing, comments that repeat the code, support for old versions nobody uses, handling for cases that can't happen, the same logic written more than once. Start with the files changed most since the last audit. For each finding, try to prove that the code is needed before you call it waste. Report real bugs you meet as bug issues.
 

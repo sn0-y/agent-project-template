@@ -479,7 +479,7 @@ def init(args):
     cfg = {
         "name": name, "slug": slug, "repo": repo, "default_branch": branch, "stack": stack,
         "owner_operations": "migration generation and execution outside disposable tests, live credentials and "
-                            "third-party accounts, approvals, releases, and merges except a PR they tell you to merge",
+                            "third-party accounts, approvals, releases, and merges except those allowed below",
         "checks": preset["checks"],
         "ci": {"setup": preset["ci"], "runner": label},
         "services": {"compose_file": compose, "env": {}, "setup": []},
