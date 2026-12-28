@@ -78,7 +78,7 @@ def decide(issue, repo, main):
     if subs["total"] > subs["completed"]:
         return "keep", "open sub-issues"
     merged = [(closes, pr) for closes, pr in events if pr["state"] == "MERGED" and pr["baseRefName"] == main]
-    boxes = re.findall(r"(?m)^[\s>]*(?:[-*+]|\d+[.)])\s+\[(.?)\](?!\()", issue["body"] or "")
+    boxes = re.findall(r"(?m)^[\s>]*(?:[-*+]|\d+[.)])\s+\[([^\]\n]{0,3})\](?![(\[:])", issue["body"] or "")
     ticked = bool(boxes) and all(box in ("x", "X") for box in boxes)
     # A pull request merged before the issue existed only led to it.
     after = [pr["number"] for _, pr in merged if pr["mergedAt"] > issue["createdAt"]]

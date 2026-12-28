@@ -40,10 +40,11 @@ assert "in progress" in wait(claimed=1) and "resume" in wait(claimed=1, auditing
 assert "open milestone" in wait(started=True), "another milestone closing is no reason to interrupt this one"
 assert "first milestone" in wait(closed=[])
 assert "open milestone" in wait(phase="build"), "no task has closed yet"
-assert "name the phase" in wait(phase="") and wait(phase=None) == ""
+assert "name the phase" in wait(phase="")
 def gate(body, title="Build gate"): return audits.phase([{"title": title, "body": body}])
 assert gate("**Phase:** Build") == "build" == gate("x\n**Phase:** build, wave 2\n") and gate("**Phase:** Release") == "release"
-assert gate("In Build, sessions take tasks") == "" == gate(None) and gate("**Phase:** Build", "I1 gate") is None
+assert gate("In Build, sessions take tasks") == "" == gate(None) and gate("**Phase:** Build", "I1 gate") == ""
+assert gate("**Phase:**\n**Open milestone:** none") == "" and audits.phase([]) == ""
 # A long list arrives in pages, and a failed diff is an error, never "nothing changed".
 audits.gh = lambda *args: '[[{"n": 1}], [{"n": 2}]]' if "--paginate" in args else "[]"
 assert audits.paged("x") == [{"n": 1}, {"n": 2}]
@@ -83,7 +84,7 @@ assert verdict(pr(day=1, merged=9), body=done) == "close", "opened before the is
 for marker in ("+", "*", "1.", "2)", "> -", "  -"):
     assert verdict(pr(), body=f"- [x] a\n{marker} [ ] b") == "check", f"unticked criterion written with {marker}"
 assert verdict(pr(closes=True), cut=True) == "check", "an older open pull request may be out of sight"
-assert verdict(pr(), body="- [x] a\n+ [?] b") == "check" and verdict(pr(), body="- [x] a\n- [] b") == "check"
+assert verdict(pr(), body="- [x] a\n+ [?] b") == "check" and verdict(pr(), body="- [x] a\n- [] b") == "check" and verdict(pr(), body="- [x] a\n+ [??] b") == "check"
 assert verdict(pr(), body="- [x] a\n- [1](https://example.com)") == "close", "a link is no checkbox"
 fresh = datetime.now(timezone.utc).isoformat()
 assert verdict(pr(), body=done, labels=("task", "in-progress"), touched=fresh) == "keep", "someone is working on it"

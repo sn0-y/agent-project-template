@@ -75,7 +75,7 @@ def wait_for(state):
         return "the first milestone to close"
     if state["started"] or state["phase"] == "build":
         return "the open milestone to close"
-    if state["phase"] == "":
+    if not state["phase"]:
         return "the Build gate to name the phase, in a line such as **Phase:** Maintain"
     return ""
 
@@ -96,12 +96,12 @@ def paged(path):
 
 
 def phase(gates):
-    """What the Build gate's Phase line says, in lower case: "" without that line, None without a gate."""
+    """What the Build gate's Phase line says, in lower case, or "" when it doesn't say."""
     for gate in gates:
         if gate["title"].strip().lower() == "build gate":
-            found = re.search(r"(?mi)^\W*Phase:\W*(\w+)", gate["body"] or "")
+            found = re.search(r"(?mi)^[^\w\n]*Phase:[^\w\n]*(\w+)", gate["body"] or "")
             return found[1].lower() if found else ""
-    return None
+    return ""
 
 
 def full_minutes():
