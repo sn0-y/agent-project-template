@@ -21,7 +21,7 @@ cd my-project
 python3 .agents/bin/project init
 ```
 
-Run `init` yourself: it asks a few questions (name, skill prefix, stack, UI, test services, review bot)
+Run `init` yourself: it asks a few questions (name, skill prefix, stack, UI, test services, review bot, CI runner)
 that an agent shouldn't guess. Then it:
 
 - writes `.agents/project.json`, the one file that adapts the workflow to your stack
@@ -31,6 +31,8 @@ that an agent shouldn't guess. Then it:
 - generates `AGENTS.md` (with `CLAUDE.md` and `GEMINI.md` pointing at it), the hook config for
   Claude Code, Codex and Antigravity, and `.github/workflows/verify.yml`
 - creates the GitHub labels, a pinned **Build gate** issue and an **Intake** issue
+- installs a self-hosted CI runner on this machine or over SSH, if you want CI on your own server
+  ([details](.agents/README.md#your-own-ci-runner))
 
 If a client or product name must stay out of the repo, check the project and repo names now: Git
 history keeps them. Then commit and push that bootstrap commit, protect the default branch (see

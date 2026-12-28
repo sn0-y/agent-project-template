@@ -54,6 +54,49 @@ python3 .agents/bin/project render
 grep -q "toMatchObject ignores dates" .agents/skills/demo-app-verify/SKILL.md
 [[ ! -e .agents/skills/demo-app-ui-check ]]
 ! grep -q 'ui-check' AGENTS.md
+# CI runs on GitHub's machines unless the project names its own runner, and never on one for a public repository.
+workflow=.github/workflows/verify.yml
+grep -q 'runs-on: ubuntu-latest$' $workflow
+python3 .agents/bin/project runner --label my-server 2>/dev/null && exit 1   # no repository to look in yet
+grep -q 'runs-on: \[self-hosted, "my-server"\]' $workflow
+for bad in 'a b' 'x]' ''; do if python3 .agents/bin/project runner --label "$bad" 2>/dev/null; then exit 1; fi; done
+mkdir "$work/fake"
+cat > "$work/fake/gh" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  *registration-token*) echo SECRET-TOKEN ;;
+  *releases/latest*) echo '{"tag_name":"v1.2.3","assets":[{"name":"actions-runner-linux-x64-1.2.3.tar.gz","digest":"sha256:aa"},{"name":"actions-runner-linux-arm64-1.2.3.tar.gz","digest":"sha256:bb"}]}' ;;
+  *actions/runners*) if [[ -e $FAKE/installed ]]; then echo online; else cat "$FAKE/state" 2>/dev/null || true; fi ;;
+  *) cat "$FAKE/visibility" ;;
+esac
+SH
+cat > "$work/fake/ssh" <<'SH'
+#!/usr/bin/env bash
+echo "$*" > "$FAKE/args"; cat > "$FAKE/script"; touch "$FAKE/installed"
+SH
+chmod +x "$work/fake/gh" "$work/fake/ssh"
+export FAKE=$work/fake
+runner() { PATH="$FAKE:$PATH" python3 .agents/bin/project runner "$@"; }
+python3 - <<'PY'
+import json; p=".agents/project.json"; c=json.load(open(p)); c["repo"]="me/demo"; json.dump(c,open(p,"w"),indent=2)
+PY
+echo public > "$FAKE/visibility"
+if runner --host root@server 2>/dev/null; then exit 1; fi
+[[ ! -e $FAKE/script ]]
+echo private > "$FAKE/visibility"
+if out=$(runner 2>&1); then exit 1; fi
+grep -q 'not registered' <<< "$out"
+echo offline > "$FAKE/state"
+if runner --host root@server 2>/dev/null; then exit 1; fi
+[[ ! -e $FAKE/script ]]
+rm "$FAKE/state"
+runner --host root@server | grep -q 'my-server is online'
+# The token travels in the script, never in a command line.
+[[ $(cat "$FAKE/args") == "root@server bash -s" ]]
+grep -q '^TOKEN=SECRET-TOKEN$' "$FAKE/script" && grep -q '^SHA_X64=aa$' "$FAKE/script" && bash -n "$FAKE/script"
+runner --label github
+grep -q 'runs-on: ubuntu-latest$' $workflow
+rm -r "$FAKE"; unset FAKE
 git add -A && git commit -qm bootstrap
 GITHUB_ACTIONS=true .agents/bin/workspace fast
 # Two exclusive checks started together must not overlap.

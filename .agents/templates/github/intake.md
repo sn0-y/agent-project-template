@@ -11,6 +11,7 @@ Phase 0 of PROJECT_METHOD.md. Fill this in, then the owner comments go or no-go.
 ## Setup questions for the owner
 
 - **Review bot:** _which one is installed on this repo, or none_
+- **CI runs on:** _GitHub's machines, or your own server (private repos only)_
 - **Browsers and devices that count:** _everything else is left out of the checks_
 - **You will supply:** _copy, files, accounts, domains_
 - **Names that must stay out of the repo:** _yes or no only; share them in private. No project text is committed before this is answered_
