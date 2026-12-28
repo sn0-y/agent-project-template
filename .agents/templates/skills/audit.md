@@ -19,7 +19,7 @@ An audit improves what exists. It adds no features and never runs during a miles
 
 - Low risk: easy to revert, and users see no difference other than speed.
 - It doesn't touch sign-in, permissions, billing, secrets, migrations, stored data, deployment, dependency versions, the CI workflow, the public contract, the spec or `.agents`.
-- Required checks have passed and {{#review_bot}}{{review_bot}} has reviewed the latest commit{{/review_bot}}{{^review_bot}}a fresh session that didn't write it has reviewed the latest commit{{/review_bot}}, with every finding fixed or explained.
+- Required checks have passed and {{#review_bot}}{{review_bot}}, or the replacement {{slug}}-review allows, has reviewed the latest commit{{/review_bot}}{{^review_bot}}a fresh session that didn't write it has reviewed the latest commit{{/review_bot}}, with every finding fixed or explained.
 - For removed code or tests: you searched for other ways in, such as config, entry points, scripts and dynamic loading.
 
 Say on the pull request why it qualifies, merge it, then run .agents/bin/workspace sweep. This permission covers audit pull requests only. If the default branch fails afterwards, revert first and look for the cause second.

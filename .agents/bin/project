@@ -211,6 +211,7 @@ def context(cfg):
         "ui_browsers": " and ".join(ui.get("browsers", ["Chromium"])),
         "max_sessions": cfg.get("workspace", {}).get("max_sessions", 3),
         "review_bot": "" if review.get("bot") == "none" else review.get("bot", ""), "review_rerun": review.get("rerun", ""),
+        "review_local": review.get("local", ""),
         "usage_command": usage.get("command", "npx -y cclimits@latest --cached"),
         "usage_limit": usage.get("limit", 80),
         "audit_merge": cfg.get("audits", {}).get("merge", True),
@@ -244,6 +245,9 @@ def render(cfg):
     for alias in ("CLAUDE.md", "GEMINI.md"):
         write(ROOT / alias, "@AGENTS.md\n")
     write(ROOT / ".github/workflows/verify.yml", render_text((TEMPLATES / "verify.yml").read_text(), ctx))
+
+    if "coderabbit" in ctx["review_bot"] and not any(ROOT.glob(".coderabbit.*")):
+        write(ROOT / ".coderabbit.yaml", (TEMPLATES / "coderabbit.yaml").read_text())
 
     hooks = {"PreToolUse": [hook_entry("before")], "Stop": [hook_entry("stop")],
              "SessionStart": [hook_entry("start")]}
@@ -424,6 +428,13 @@ def slugify(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:24] or "project"
 
 
+def review_settings(bot, branch):
+    if "coderabbit" in bot:
+        return {"bot": bot, "rerun": "@coderabbitai review",
+                "local": f"coderabbit review --committed --base origin/{branch} --agent"}
+    return {"bot": bot, "rerun": "/qodo-review" if "qodo" in bot else ""}
+
+
 def init(args):
     if CONFIG.exists() and not args.force:
         die("Already initialised. Edit .agents/project.json and run .agents/bin/project render.")
@@ -450,10 +461,10 @@ def init(args):
     if compose and not (ROOT / compose).exists():
         print(f"note: {compose} does not exist yet; workspace setup will need it")
     if args.review_bot is None and not interactive:
-        die("Pass --review-bot LOGIN (e.g. 'qodo-code-review[bot]') or --review-bot none. "
+        die("Pass --review-bot LOGIN (e.g. 'coderabbitai[bot]') or --review-bot none. "
             "Agents: ask the owner; a wrong answer lets pull requests merge without review.")
     bot = args.review_bot if args.review_bot is not None else ask(
-        "Review bot login that comments on PRs ('none' for human review only)", "qodo-code-review[bot]", interactive)
+        "Review bot login that comments on PRs ('none' for human review only)", "coderabbitai[bot]", interactive)
     if not bot.strip():
         die("Name the review bot, or say 'none' for human review only.")
     bot = "none" if bot.strip().lower() == "none" else bot.strip()
@@ -475,7 +486,7 @@ def init(args):
         "workspace": {"pass_env": BASE_ENV + preset["env"], "env": {}, "max_sessions": 3},
         "guard": {"deny": DENY, "protected_paths": []},
         "ui": {"enabled": ui, "paths": ui_paths, "widths": [390, 768, 1440], "browsers": ["Chromium", "Firefox"]},
-        "review": {"bot": bot, "rerun": "/qodo-review" if "qodo" in bot else ""},
+        "review": review_settings(bot, branch),
         "usage": {"command": preset.get("usage", "npx -y cclimits@latest --cached"), "limit": 80},
         "audits": {"merge": True},
     }

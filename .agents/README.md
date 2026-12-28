@@ -76,7 +76,7 @@ The single place that makes the workflow fit a stack. After editing it run
 | `guard.deny[]` | `pattern`, `reason`, `example` for commands agents may not run. `test-hooks` asserts every example is refused |
 | `guard.protected_paths[]` | Regexes for owner-only files the commit hook refuses (migrations, generated clients) |
 | `ui` | `enabled` adds the `-ui-check` skill; `paths`, `widths`, `browsers` (the only ones checked) |
-| `review` | `bot` login that reviews PRs (`none`: human or fresh-session review; blank: undecided, and `status` warns if a bot comments), `rerun` comment |
+| `review` | `bot` login that reviews PRs (`none`: human or fresh-session review; blank: undecided, and `status` warns if a bot comments), `rerun` comment, `local` command that reviews the branch when the bot doesn't |
 | `audits` | `merge` (default true): agents may merge their own low-risk audit PRs. Optional limits: `full_minutes` (10), `reruns` in 30 days (3), `open_items` (25), `stale_days` (30), `changed_lines` (3000), `again_days` (30) |
 | `usage` | Quota command and session limit percent |
 
@@ -149,6 +149,26 @@ To remove one, get a token from the repository's Settings → Actions → Runner
     sudo ./svc.sh stop && sudo ./svc.sh uninstall
     sudo -u github-runner ./config.sh remove --token TOKEN
 
+## CodeRabbit
+
+Install the [GitHub app](https://github.com/apps/coderabbitai) on the repository. With `review.bot` set to
+`coderabbitai[bot]`, `project render` writes a `.coderabbit.yaml` if there is none. It reads `AGENTS.md` by itself.
+
+| Repository | What is free (December 2026, [current terms](https://docs.coderabbit.ai/management/plans)) |
+| --- | --- |
+| Public | Full reviews, with rate limits. Under 10 stars you may have to comment `@coderabbitai review` |
+| Private | Full reviews during the 14-day trial. After that only a summary of the pull request, plus 3 command line reviews an hour |
+
+A summary is not a review. For private repositories install the command line tool once per machine, and
+the `-review` skill uses it when the pull request gets no real review:
+
+    curl -fsSL https://cli.coderabbit.ai/install.sh | sh
+    coderabbit auth login
+
+Paid reviews cost from $1 per 25 files. To move a project from another bot, change `review` in `project.json` to
+`{"bot": "coderabbitai[bot]", "rerun": "@coderabbitai review", "local": "coderabbit review --committed --base origin/main --agent"}`
+and run `.agents/bin/project render`.
+
 ## Owner controls
 
 A linked worktree shares Git metadata. HOME, host files, Docker and signed-in CLIs remain
@@ -162,7 +182,7 @@ After the bootstrap commit, configure GitHub:
 
 1. Add a branch ruleset for the default branch: require a pull request, block force pushes and
    deletions. After the first PR has run, require the `verify (fast)` and `verify (full)` checks.
-2. Install the review bot if you use one (the default is Qodo) and keep human merge approval.
+2. Install the review bot if you use one (the default is CodeRabbit, see below) and keep human merge approval.
 3. Enable secret scanning and push protection where available.
 4. Run `.agents/bin/owner-check`; anything it reports as unreported needs manual confirmation.
 5. Review past broad command approvals in each agent client.
