@@ -38,7 +38,7 @@ an answer from GitHub or Docker it stays too. An origin branch stays if it has n
 open pull request targets it. Sweep needs the GitHub CLI.
 
 Then it closes finished issues: those a merged pull request closes, those with every criterion ticked after a
-"Part of #n" pull request merged, and epics whose sub-issues are all closed. Issues labelled `gate`,
+pull request that mentions them merged, and epics whose sub-issues are all closed. Issues labelled `gate`,
 `needs-owner`, `intake` or `decision` stay, and so does one that was reopened. It lists issues that may be done
 but need a look. To see what it would do, run `python3 .agents/bin/leftovers.py --dry-run`.
 
@@ -182,7 +182,7 @@ After the bootstrap commit, configure GitHub:
 
 1. Add a branch ruleset for the default branch: require a pull request, block force pushes and
    deletions. After the first PR has run, require the `verify (fast)` and `verify (full)` checks.
-2. Install the review bot if you use one (the default is CodeRabbit, see below) and keep human merge approval.
+2. Install the review bot if you use one (the default is CodeRabbit, see below) and decide who merges: agents merge a PR you tell them to and their own low-risk audit PRs. `"audits": {"merge": false}` keeps those with you, and requiring an approval in the ruleset makes GitHub enforce it.
 3. Enable secret scanning and push protection where available.
 4. Run `.agents/bin/owner-check`; anything it reports as unreported needs manual confirmation.
 5. Review past broad command approvals in each agent client.

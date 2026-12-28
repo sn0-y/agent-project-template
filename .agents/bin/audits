@@ -67,8 +67,6 @@ def due(state, limits):
 
 def wait_for(state):
     """What an audit has to wait for, or "" when it can run now."""
-    if state["auditing"]:
-        return f"audit issue #{state['auditing']} to finish, and resume it if its session has stopped"
     if state["claimed"]:
         return "work in progress to finish"
     if not state["closed"]:
@@ -77,6 +75,8 @@ def wait_for(state):
         return "the open milestone to close"
     if not state["phase"]:
         return "the Build gate to name the phase, in a line such as **Phase:** Maintain"
+    if state["auditing"]:
+        return f"audit issue #{state['auditing']} to finish, or resume it if its session has stopped"
     return ""
 
 
@@ -151,11 +151,12 @@ def gather(cfg):
         touched = [when(i["updatedAt"]) for i in issues.result() + prs.result()]
         minutes, reruns = runs.result()
         start = last.get("codebase") or (closed[-2] if len(closed) > 1 else None)
+        work = [(i["number"], {l["name"] for l in i["labels"]}) for i in claimed.result()]
         return {"now": datetime.now(timezone.utc), "last": last, "closed": closed,
                 "phase": phase(gates.result()),
                 "started": any(m["state"] == "open" and m["closed_issues"] for m in miles.result()),
-                "claimed": len(claimed.result()),
-                "auditing": next((i["number"] for i in claimed.result() if any(l["name"] == "audit" for l in i["labels"])), 0), "full_minutes": minutes, "reruns": reruns,
+                "claimed": sum("audit" not in labels for _, labels in work),
+                "auditing": next((number for number, labels in work if "audit" in labels), 0), "full_minutes": minutes, "reruns": reruns,
                 "open_items": len(touched), "oldest": min(touched, default=None),
                 "lines": changed_lines(cfg.get("default_branch", "main"), start),
                 "releases": [when(r["publishedAt"]) for r in releases.result()],
@@ -172,7 +173,7 @@ def main(argv):
     found, wait = due(state, limits), wait_for(state)
     if argv:
         print(found[0][0] if found and not wait else "")
-    elif not found:
+    elif not found and not state["auditing"]:
         print("none due")
     else:
         for key, why in found:

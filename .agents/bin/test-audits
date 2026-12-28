@@ -36,7 +36,8 @@ assert due(**slow, lines=9000, last={"ci": ago(5), "codebase": ago(9)}) == ["cod
 # Audits never interrupt the plan.
 def wait(**change): return audits.wait_for(quiet | change)
 assert wait() == ""
-assert "in progress" in wait(claimed=1) and "resume" in wait(claimed=1, auditing=9)
+assert "in progress" in wait(claimed=1) and "resume" not in wait(claimed=1, auditing=9)
+assert "resume" in wait(auditing=9) and "resume" not in wait(auditing=9, started=True), "only when nothing else is in the way"
 assert "open milestone" in wait(started=True), "another milestone closing is no reason to interrupt this one"
 assert "first milestone" in wait(closed=[])
 assert "open milestone" in wait(phase="build"), "no task has closed yet"
