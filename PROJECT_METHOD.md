@@ -160,13 +160,14 @@ Keep it running and feed new work back through the spec.
 ## The build loop
 
 1. **Pick.** Read the Build gate, epic, spec and the latest Handoff. `.agents/bin/status` lists ready tasks in the open milestone and `.agents/bin/waves` shows which can run side by side. Claim one: label `in-progress` and comment the branch and files you expect to touch.
-2. **Isolate.** `.agents/bin/workspace new BRANCH PATH` creates a linked worktree from the default branch, installs the git hooks for it and starts its own test services. Run `.agents/bin/workspace fast` as a baseline.
+2. **Isolate.** `.agents/bin/workspace new BRANCH PATH` removes merged worktrees, creates a linked worktree from the default branch, installs the git hooks for it and starts its own test services. Run `.agents/bin/workspace fast` as a baseline.
 3. **Build.** Map each criterion to evidence. Reproduce bugs before fixing. Test-first where it fits.
 4. **Verify.** `.agents/bin/workspace fast` before every commit (the pre-commit hook enforces it), plus the surface checklist in the verify skill. UI changes also get a real-browser check. Results are PASS, FAIL, BLOCKED or NOT RUN, never "should work".
 5. **Deliver.** Commit with `(#issue)`, push, open a PR to the default branch with the evidence table. `Closes #n` only when every criterion has evidence.
 6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; fix or explain each finding; defer only into linked `finding` issues. A PR isn't handed over while either is still running.
 7. **Merge.** The owner reviews and merges. An agent merges only when the owner says so for that PR, and only once checks and review are done. CI runs the integration gate again on the default branch, because PRs that pass alone can fail together.
-8. **Pause.** Unfinished work gets a Handoff comment before the session ends.
+8. **Clean up.** After the merge, run `.agents/bin/workspace sweep` from the main checkout. It removes merged worktrees with their test services and branches, and keeps anything unmerged or uncommitted. `workspace new` does the same first, so merges made on GitHub are caught too.
+9. **Pause.** Unfinished work gets a Handoff comment before the session ends.
 
 ## Definition of Done and task rules
 

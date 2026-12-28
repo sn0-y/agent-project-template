@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# workspace sweep and new, on throwaway repositories with stand-ins for gh and docker.
+# Run by test-template inside an initialised copy     (project init deletes this file)
+set -euo pipefail
+copy=$(git rev-parse --show-toplevel)
+box=$(mktemp -d)
+trap 'rm -rf "$box"' EXIT
+export FAKE=$box/fake GIT_CONFIG_GLOBAL=/dev/null
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+mkdir "$FAKE" "$box/trees"
+# prs: STATE BRANCH OID NUMBER, one per line. bases: branches that open pull requests target.
+cat > "$FAKE/gh" <<'SH2'
+#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+fake, args = Path(os.environ["FAKE"]), sys.argv[1:]
+if (fake / "gh-down").exists():
+    sys.exit("offline")
+if "--base" in args:
+    base = args[args.index("--base") + 1]
+    print(json.dumps([{"number": 99}] if base in (fake / "bases").read_text().split() else []))
+else:
+    head = args[args.index("--head") + 1]
+    rows = [line.split() for line in (fake / "prs").read_text().splitlines()]
+    print(json.dumps([{"number": n, "state": s, "headRefOid": o} for s, b, o, n in rows if b == head]))
+SH2
+# resources: KIND PROJECT ID, one per line.
+cat > "$FAKE/docker" <<'SH2'
+#!/usr/bin/env python3
+import os, sys
+from pathlib import Path
+fake, args = Path(os.environ["FAKE"]), sys.argv[1:]
+if (fake / "docker-down").exists():
+    sys.exit("Cannot connect to the Docker daemon")
+if args[0] == "compose":
+    sys.exit(0)
+file = fake / "resources"
+rows = [line.split() for line in file.read_text().splitlines()]
+kind = {"ps": "container", "rm": "container"}.get(args[0], args[0])
+if "--filter" in args:
+    project = args[args.index("--filter") + 1].removeprefix("label=com.docker.compose.project=")
+    print("\n".join(i for k, p, i in rows if k == kind and p == project))
+elif "rm" in args:
+    gone = [a for a in args[args.index("rm") + 1:] if not a.startswith("-")]
+    file.write_text("".join(f"{k} {p} {i}\n" for k, p, i in rows if not (k == kind and i in gone)))
+else:
+    sys.exit(f"unexpected docker {args}")
+SH2
+chmod +x "$FAKE/gh" "$FAKE/docker"
+: > "$FAKE/prs"; : > "$FAKE/bases"; : > "$FAKE/resources"
+export PATH="$FAKE:$PATH"
+
+git init -q --bare "$box/origin.git"
+git clone -q "$copy" "$box/main" 2>/dev/null
+main=$box/main; trees=$box/trees
+cd "$main"
+git checkout -q -B main
+git remote set-url origin "$box/origin.git"
+printf 'services:\n  db:\n    image: none\n' > compose.yaml
+python3 - <<'PY'
+import json; p=".agents/project.json"; c=json.load(open(p))
+c["services"] = {"compose_file": "compose.yaml", "env": {}, "setup": []}; json.dump(c, open(p, "w"), indent=2)
+PY
+git add -A; git commit -qm services; git push -q origin main; git fetch -q
+
+fail() { echo "sweep test: $*" >&2; exit 1; }
+name() { cat "$(git -C "$1" rev-parse --absolute-git-dir)/agent-compose.name"; }
+start() { .agents/bin/workspace new "feat/$1" "$trees/$1" > /dev/null; }
+work() { # NAME: a worktree with one pushed commit and running services
+  start "$1"
+  (cd "$trees/$1"; echo "$1" > "$1.txt"; git add -A; git commit -qm "$1" --no-verify; git push -q --no-verify origin "HEAD:refs/heads/feat/$1")
+  for kind in container network volume; do echo "$kind $(name "$trees/$1") $kind-$1" >> "$FAKE/resources"; done
+}
+pr() { echo "$1 feat/$2 $(git -C "$trees/$2" rev-parse HEAD) 1" >> "$FAKE/prs"; }
+branch() { git show-ref --verify --quiet "refs/heads/feat/$1"; }
+remote() { [[ -n $(git ls-remote origin "refs/heads/feat/$1") ]]; }
+kept() { [[ -d $trees/$1 ]] && branch "$1" && grep -q -- "volume-$1$" "$FAKE/resources" || fail "$1 should be kept: $out"; grep -q "kept.*/$1:.*$2" <<< "$out" || fail "$1 needs the reason '$2': $out"; }
+gone() { [[ ! -e $trees/$1 ]] && ! branch "$1" && ! grep -q -- "-$1$" "$FAKE/resources" || fail "$1 should be gone: $out"; }
+
+for tree in merged open none dirty untracked extra behind locked moved base newer reopened; do work $tree; done
+for tree in merged dirty untracked extra locked moved base newer reopened; do pr MERGED $tree; done
+pr OPEN open; pr OPEN reopened
+echo change >> "$trees/dirty/dirty.txt"
+echo note > "$trees/untracked/note.txt"
+(cd "$trees/extra"; git commit -q --allow-empty --no-verify -m later)
+# GitHub's "Update branch" adds a commit that this machine never pulled: nothing local is lost.
+git clone -q -b feat/behind "$box/origin.git" "$box/github"
+(cd "$box/github"; git commit -q --allow-empty -m updated; git push -q origin HEAD:refs/heads/feat/behind HEAD:refs/pull/7/head
+ echo "MERGED feat/behind $(git rev-parse HEAD) 7" >> "$FAKE/prs")
+git worktree lock "$trees/locked"
+before=$(name "$trees/moved"); git worktree move "$trees/moved" "$trees/elsewhere"
+[[ $(name "$trees/elsewhere") == "$before" ]] || fail "a move must keep the service name"
+# A new worktree at the old path must not share services with the one that moved away.
+git worktree add -q --no-track -b feat/same "$trees/moved" origin/main; (cd "$trees/moved"; .agents/bin/workspace setup)
+[[ $(name "$trees/moved") != "$before" ]] || fail "two worktrees share services"
+echo feat/base > "$FAKE/bases"
+# Someone pushed to the branch after the merge.
+(cd "$trees/newer"; old=$(git rev-parse HEAD); git commit -q --allow-empty --no-verify -m pushed; git push -q --no-verify origin HEAD:refs/heads/feat/newer; git reset -q --hard "$old")
+echo "volume shared-database volume-shared" >> "$FAKE/resources"
+mkdir "$trees/merged/tmp" && echo "tmp/" >> "$(git rev-parse --git-common-dir)/info/exclude" && echo x > "$trees/merged/tmp/shot"
+
+# Without GitHub or Docker nothing is removed.
+touch "$FAKE/gh-down"; out=$(.agents/bin/workspace sweep 2>&1) && fail "sweep must report that GitHub is unreachable"
+[[ -d $trees/merged ]] || fail "removed without asking GitHub"; rm "$FAKE/gh-down"
+touch "$FAKE/docker-down"; out=$(.agents/bin/workspace sweep 2>&1) || true
+kept merged Docker; rm "$FAKE/docker-down"
+
+# From inside a merged worktree, that worktree stays.
+out=$(cd "$trees/merged" && .agents/bin/workspace sweep 2>&1) || true; kept merged "in use"
+out=$(.agents/bin/workspace sweep 2>&1) || fail "sweep reported a failure: $out"
+gone merged; gone behind
+if remote merged || remote behind; then fail "origin branches should be gone"; fi
+[[ ! -e $trees/elsewhere ]] && ! grep -q -- "-moved$" "$FAKE/resources" || fail "the moved worktree should be gone: $out"
+kept open "open pull request"; kept none "no merged pull request"; kept reopened "open pull request"
+kept dirty uncommitted; kept untracked uncommitted; kept extra "not in the merged"; kept locked locked
+gone base; remote base || fail "an open pull request still targets this branch"
+gone newer; remote newer || fail "origin has commits that were never merged"
+grep -q volume-shared "$FAKE/resources" || fail "touched services of something else"
+[[ $(git branch --show-current) == main ]] && [[ -n $(git ls-remote origin refs/heads/main) ]] || fail "main checkout changed"
+
+# new sweeps first, stays quiet about work in progress, and works when GitHub can't be reached.
+work third; pr MERGED third
+out=$(.agents/bin/workspace new feat/fresh "$trees/fresh" 2>&1); gone third
+[[ -d $trees/fresh ]] || fail "new made no worktree"
+grep -q "/dirty:" <<< "$out" || fail "a merged worktree that stays needs a line"
+if grep -q "/open:" <<< "$out"; then fail "unmerged work needs no line in new"; fi
+work fourth; pr MERGED fourth; touch "$FAKE/gh-down"
+out=$(.agents/bin/workspace new feat/offline "$trees/offline" 2>&1); [[ $(grep -c "gh failed" <<< "$out") == 1 ]] || fail "say once that GitHub is unreachable: $out"
+[[ -d $trees/offline && -d $trees/fourth ]] || fail "new must work offline"
+rm "$FAKE/gh-down"; mkdir "$box/away"; (cd "$box/away"; rmdir "$box/away"; "$main/.agents/bin/workspace" sweep > /dev/null 2>&1) || fail "sweep must work from a deleted folder"
+echo "sweep OK"
