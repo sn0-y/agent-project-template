@@ -177,7 +177,10 @@ done
 for no in 'find ~ -name x' 'cd a && find /home/me -type d' 'find /mnt/c -name y' 'find / -maxdepth 8 -name z'; do
   if python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.argv[1]}}))' "$no" | python3 .agents/bin/hook.py before 2>/dev/null; then echo "Not refused: $no"; exit 1; fi
 done
-grep -q -- "github.event_name != 'push' && '--split'" .github/workflows/verify.yml
+workflow=.github/workflows/verify.yml
+test "$(grep -Fc "github.event_name == 'pull_request' && 'fast' || 'full'" "$workflow")" = 2
+grep -Fq 'github.event.pull_request.base.sha' "$workflow"
+if grep -Eq 'matrix:|--split' "$workflow"; then exit 1; fi
 GITHUB_ACTIONS=true .agents/bin/test-workspace
 "$src/.agents/bin/test-sweep"
 "$src/.agents/bin/test-audits"

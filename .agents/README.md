@@ -111,7 +111,8 @@ healthcheck:
 - **Browser tests:** skip the production build when neither its inputs nor its output changed since the last
   one, and never build the app twice in one gate. Mark the suite `exclusive`, and limit local workers when
   memory is short.
-- **Checks that run in both gates:** mark the slow ones `ci_once` when both CI jobs are required to merge.
+- **CI:** PRs run the fast gate against the PR base. Default branch pushes and manual runs use the full gate.
+  Require a passing full run on the milestone commit before closing or releasing it.
 
 ## Audits
 
@@ -181,7 +182,7 @@ runs and migrations in the owner environment. A command filter cannot cover arbi
 After the bootstrap commit, configure GitHub:
 
 1. Add a branch ruleset for the default branch: require a pull request, block force pushes and
-   deletions. After the first PR has run, require the `verify (fast)` and `verify (full)` checks.
+   deletions. After the first PR has run, require the `verify (fast)` check.
 2. Install the review bot if you use one (the default is CodeRabbit, see below) and decide who merges: agents merge a PR you tell them to and their own low-risk audit PRs. `"audits": {"merge": false}` keeps those with you, and requiring an approval in the ruleset makes GitHub enforce it.
 3. Enable secret scanning and push protection where available.
 4. Run `.agents/bin/owner-check`; anything it reports as unreported needs manual confirmation.
