@@ -15,7 +15,7 @@ for bot in "" "--review-bot="; do
   if python3 .agents/bin/project init --yes --name "Demo App" --stack "$stack" --no-ui --compose "" --no-github ${bot:+"$bot"} 2>/dev/null; then exit 1; fi
   [[ ! -e .agents/project.json ]]
 done
-python3 .agents/bin/project init --yes --name "Demo App" --stack "$stack" --ui --ui-paths web/ --compose "" --review-bot "qodo-code-review[bot]" --no-github
+python3 .agents/bin/project init --yes --name "Demo App" --stack "$stack" --ui --ui-paths web/ --compose "" --review-bot "coderabbitai[bot]" --no-github
 [[ ! -e .github/workflows/template.yml && ! -e .agents/bin/test-template && ! -e .agents/bin/test-sweep && ! -e .agents/bin/test-audits ]]
 for skill in usage define task verify ui-check review handoff release audit; do
   grep -q "^name: demo-app-$skill$" ".agents/skills/demo-app-$skill/SKILL.md"
@@ -181,6 +181,19 @@ grep -q -- "github.event_name != 'push' && '--split'" .github/workflows/verify.y
 GITHUB_ACTIONS=true .agents/bin/test-workspace
 "$src/.agents/bin/test-sweep"
 "$src/.agents/bin/test-audits"
+# CodeRabbit gets a settings file once, and edits to it survive. Other bots get none.
+grep -q '^version: 3$' .coderabbit.yaml
+grep -q '@coderabbitai review' .agents/skills/demo-app-review/SKILL.md
+grep -q 'coderabbit review --committed --base origin/main --agent' .agents/skills/demo-app-review/SKILL.md
+echo '# mine' >> .coderabbit.yaml; python3 .agents/bin/project render > /dev/null; grep -q '^# mine$' .coderabbit.yaml
+cp .agents/project.json "$work/.git/kept.json"; rm .coderabbit.yaml
+python3 - <<'PY2'
+import json; p=".agents/project.json"; c=json.load(open(p)); c["review"]={"bot":"other[bot]","rerun":""}; json.dump(c,open(p,"w"),indent=2)
+PY2
+python3 .agents/bin/project render > /dev/null
+[[ ! -e .coderabbit.yaml ]]
+if grep -qi coderabbit .agents/skills/demo-app-review/SKILL.md; then exit 1; fi
+mv "$work/.git/kept.json" .agents/project.json; python3 .agents/bin/project render > /dev/null
 # The owner can keep every merge.
 grep -q 'Merge your own audit pull request' .agents/skills/demo-app-audit/SKILL.md
 python3 - <<'PY2'

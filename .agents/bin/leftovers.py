@@ -5,26 +5,30 @@
 
 GitHub closes an issue only when a pull request says "Closes #n". This also closes a task whose criteria are all
 ticked after a "Part of #n" pull request merged, and an epic whose sub-issues are all closed. Anything less certain
-is listed for an agent to check against the code. Issues labelled gate, needs-owner, intake or decision never close here.
+is listed for an agent to check against the code. Issues labelled gate, needs-owner, intake or decision never close here,
+and a claimed task whose claim is still fresh stays open unless a merged pull request says it closes it.
 """
 import json
 import re
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from agentlib import ROOT, load  # noqa: E402
 
 OWNER_LABELS = {"gate", "needs-owner", "intake", "decision"}
+CLAIM_LASTS = timedelta(days=1)  # without activity for longer, in-progress is a forgotten label
+FIELDS = """number title state createdAt updatedAt body labels(first: 100) { nodes { name } } subIssuesSummary { completed total }
+  reopened: timelineItems(itemTypes: [REOPENED_EVENT]) { totalCount }
+  references: timelineItems(last: 100, itemTypes: [CROSS_REFERENCED_EVENT]) { pageInfo { hasPreviousPage } nodes { ... on CrossReferencedEvent {
+    willCloseTarget source { ... on PullRequest { number state baseRefName createdAt mergedAt repository { nameWithOwner } } } } } }"""
 QUERY = """query($owner: String!, $name: String!, $endCursor: String) {
   repository(owner: $owner, name: $name) { nameWithOwner issues(first: 50, after: $endCursor, states: OPEN) {
-    pageInfo { hasNextPage endCursor }
-    nodes { number title createdAt body labels(first: 20) { nodes { name } } subIssuesSummary { completed total }
-      reopened: timelineItems(itemTypes: [REOPENED_EVENT]) { totalCount }
-      references: timelineItems(last: 50, itemTypes: [CROSS_REFERENCED_EVENT]) { nodes { ... on CrossReferencedEvent {
-        willCloseTarget source { ... on PullRequest { number state baseRefName createdAt repository { nameWithOwner } } } } } }
-    } } } }"""
+    pageInfo { hasNextPage endCursor } nodes { %s } } } }""" % FIELDS
+ONE = """query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { issue(number: $number) { %s } } }""" % FIELDS
 
 
 class Unavailable(Exception):
@@ -50,6 +54,17 @@ def open_issues():
     return pages[0]["repo"], [issue for page in pages for issue in page["issues"]]
 
 
+def reread(number):
+    """The issue as it is now: labels, pull requests and state can change while the others are handled."""
+    return json.loads(gh("api", "graphql", "-f", f"query={ONE}", "-F", "owner={owner}", "-F", "name={repo}",
+                         "-F", f"number={number}", "--jq", ".data.repository.issue"))
+
+
+def fresh_claim(issue):
+    touched = datetime.fromisoformat(issue["updatedAt"].replace("Z", "+00:00"))
+    return datetime.now(timezone.utc) - touched < CLAIM_LASTS
+
+
 def decide(issue, repo, main):
     """("close" | "check" | "keep", why)"""
     labels = {label["name"] for label in issue["labels"]["nodes"]}
@@ -63,7 +78,10 @@ def decide(issue, repo, main):
     if subs["total"] > subs["completed"]:
         return "keep", "open sub-issues"
     merged = [(closes, pr) for closes, pr in events if pr["state"] == "MERGED" and pr["baseRefName"] == main]
-    boxes = re.findall(r"(?m)^\s*[-*] \[([ xX])\]", issue["body"] or "")
+    boxes = re.findall(r"(?m)^[\s>]*(?:[-*+]|\d+[.)])\s+\[([^\]\n]{0,3})\](?![(\[:])", issue["body"] or "")
+    ticked = bool(boxes) and all(box in ("x", "X") for box in boxes)
+    # A pull request merged before the issue existed only led to it.
+    after = [pr["number"] for _, pr in merged if pr["mergedAt"] > issue["createdAt"]]
     closing = [pr["number"] for closes, pr in merged if closes]
     why = ""
     if "epic" in labels:
@@ -71,12 +89,18 @@ def decide(issue, repo, main):
             why = "every sub-issue is closed"
     elif closing:
         why = f"#{closing[-1]} closes it and has merged"
-    elif merged and boxes and " " not in boxes:
-        why = f"every criterion is ticked and #{merged[-1][1]['number']} has merged"
+    elif after and ticked:
+        if "in-progress" in labels and fresh_claim(issue):
+            return "keep", "claimed, with activity in the last day"
+        why = f"every criterion is ticked and #{after[-1]} has merged"
+    if why and issue["references"]["pageInfo"]["hasPreviousPage"]:
+        return "check", f"{why}, but it has too many references to rule out an open pull request"
     if why:
         return ("check", f"{why}, but it was reopened") if issue["reopened"]["totalCount"] else ("close", why)
     # An older pull request only led to this issue. A newer one may have fixed it.
     later = [pr["number"] for _, pr in merged if pr["createdAt"] > issue["createdAt"]]
+    if merged and ticked and "epic" not in labels and not after:
+        return "check", "every criterion is ticked, but no pull request has merged since it was opened"
     if later and "epic" not in labels:
         return "check", "mentioned by merged " + ", ".join(f"#{n}" for n in later[-3:])
     return "keep", ""
@@ -91,17 +115,27 @@ def tidy(cfg, dry_run=False, quiet=False):
             verdicts = [(issue, *decide(issue, repo, main)) for issue in issues]
             check = [(issue, why) for issue, verdict, why in verdicts if verdict == "check"]
             finished = [(issue, why) for issue, verdict, why in verdicts if verdict == "close"]
+            closed = 0
             for issue, why in finished:
                 if not dry_run:
+                    now = reread(issue["number"])
+                    verdict, reason = decide(now, repo, main) if now["state"] == "OPEN" else ("keep", "")
+                    if verdict == "check":
+                        check.append((now, reason))
+                    if verdict != "close":
+                        continue
                     gh("issue", "close", str(issue["number"]), "--reason", "completed", "--comment",
                        f"Closed automatically: {why}. Reopen it if something is left; it won't be closed this way again.")
+                closed += 1
                 print(f"{'would close' if dry_run else 'closed'} #{issue['number']} {issue['title']}: {why}")
-            if dry_run or not finished:
+            if dry_run or not closed:
                 break
         stale = json.loads(gh("issue", "list", "--state", "closed", "--label", "in-progress", "--limit", "100",
                               "--json", "number") or "[]")
         for issue in stale:
             if not dry_run:
+                if reread(issue["number"])["state"] != "CLOSED":
+                    continue  # reopened meanwhile, so the label may be a new claim
                 gh("issue", "edit", str(issue["number"]), "--remove-label", "in-progress")
             print(f"{'would remove' if dry_run else 'removed'} in-progress from closed #{issue['number']}")
     except (Unavailable, ValueError, IndexError) as problem:

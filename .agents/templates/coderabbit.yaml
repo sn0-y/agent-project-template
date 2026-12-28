@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v3.json
+# Written once by .agents/bin/project render. Edit it freely. Settings: https://docs.coderabbit.ai/reference/configuration-v3
+version: 3
+reviews:
+  behavior:
+    profile: chill
+    path_filters:
+      - "!.agents/skills/**" # generated from .agents/templates
+  auto_review:
+    # One review when the pull request opens. Agents ask for the next one when their fixes are ready,
+    # so half-finished pushes don't use up reviews.
+    incremental_review: false

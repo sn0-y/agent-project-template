@@ -9,6 +9,7 @@ An audit runs between milestones, never during one. A run is recorded as an issu
 Change a limit under "audits" in .agents/project.json.
 """
 import json
+import re
 import statistics
 import subprocess
 import sys
@@ -22,7 +23,8 @@ from agentlib import ROOT, git, load  # noqa: E402
 LIMITS = {"full_minutes": 10, "reruns": 3, "open_items": 25, "stale_days": 30, "changed_lines": 3000,
           "again_days": 30}
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-NOT_CODE = [":(exclude,glob)**/*lock*", ":(exclude,glob)**/*.snap", ":(exclude,glob)**/*.svg", ":(exclude).agents"]
+NOT_CODE = [*(f":(exclude,glob)**/{name}" for name in ("*.lock", "*.lockb", "*-lock.json", "*-lock.yaml", "npm-shrinkwrap.json", "go.sum")),
+            ":(exclude,glob)**/*.snap", ":(exclude,glob)**/*.svg", ":(exclude).agents"]
 
 
 def when(text):
@@ -69,8 +71,12 @@ def wait_for(state):
         return "work in progress to finish"
     if not state["closed"]:
         return "the first milestone to close"
-    if state["started"]:
+    if state["started"] or state["phase"] == "build":
         return "the open milestone to close"
+    if not state["phase"]:
+        return "the Build gate to name the phase, in a line such as **Phase:** Maintain"
+    if state["auditing"]:
+        return f"audit issue #{state['auditing']} to finish, or resume it if its session has stopped"
     return ""
 
 
@@ -83,6 +89,19 @@ def gh(*args):
 
 def listed(*args):
     return json.loads(gh(*args) or "[]")
+
+
+def paged(path):
+    return [item for page in listed("api", "--paginate", "--slurp", path) for item in page]
+
+
+def phase(gates):
+    """What the Build gate's Phase line says, in lower case, or "" when it doesn't say."""
+    for gate in gates:
+        if gate["title"].strip().lower() == "build gate":
+            found = re.search(r"(?mi)^[^\w\n]*Phase:[^\w\n]*(\w+)", gate["body"] or "")
+            return found[1].lower() if found else ""
+    return ""
 
 
 def full_minutes():
@@ -106,8 +125,8 @@ def changed_lines(main, start):
     ref = next((r for r in (f"origin/{main}", main) if git("rev-parse", "--verify", "--quiet", r, check=False, cwd=ROOT)), None)
     if not ref:
         return 0
-    base = start and git("rev-list", "-1", f"--before={start.isoformat()}", ref, check=False, cwd=ROOT)
-    stat = git("diff", "--numstat", base or EMPTY_TREE, ref, "--", ".", *NOT_CODE, check=False, cwd=ROOT) or ""
+    base = start and git("rev-list", "-1", f"--before={start.isoformat()}", ref, cwd=ROOT)
+    stat = git("diff", "--numstat", base or EMPTY_TREE, ref, "--", ".", *NOT_CODE, cwd=ROOT)
     return sum(int(n) for line in stat.splitlines() for n in line.split("\t")[:2] if n.isdigit())
 
 
@@ -116,8 +135,9 @@ def gather(cfg):
         ask = pool.submit
         runs = ask(full_minutes)
         audits = ask(listed, "issue", "list", "--label", "audit", "--state", "all", "--limit", "200", "--json", "title,createdAt")
-        miles = ask(listed, "api", "repos/{owner}/{repo}/milestones?state=all&per_page=100")
-        claimed = ask(listed, "issue", "list", "--label", "in-progress", "--limit", "100", "--json", "number")
+        miles = ask(paged, "repos/{owner}/{repo}/milestones?state=all&per_page=100")
+        gates = ask(listed, "issue", "list", "--label", "gate", "--limit", "100", "--json", "title,body")
+        claimed = ask(listed, "issue", "list", "--label", "in-progress", "--limit", "100", "--json", "number,labels")
         issues = ask(listed, "issue", "list", "--limit", "500", "--json", "updatedAt")
         prs = ask(listed, "pr", "list", "--limit", "500", "--json", "updatedAt")
         releases = ask(listed, "release", "list", "--exclude-drafts", "--limit", "50", "--json", "publishedAt")
@@ -131,9 +151,12 @@ def gather(cfg):
         touched = [when(i["updatedAt"]) for i in issues.result() + prs.result()]
         minutes, reruns = runs.result()
         start = last.get("codebase") or (closed[-2] if len(closed) > 1 else None)
+        work = [(i["number"], {l["name"] for l in i["labels"]}) for i in claimed.result()]
         return {"now": datetime.now(timezone.utc), "last": last, "closed": closed,
+                "phase": phase(gates.result()),
                 "started": any(m["state"] == "open" and m["closed_issues"] for m in miles.result()),
-                "claimed": len(claimed.result()), "full_minutes": minutes, "reruns": reruns,
+                "claimed": sum("audit" not in labels for _, labels in work),
+                "auditing": next((number for number, labels in work if "audit" in labels), 0), "full_minutes": minutes, "reruns": reruns,
                 "open_items": len(touched), "oldest": min(touched, default=None),
                 "lines": changed_lines(cfg.get("default_branch", "main"), start),
                 "releases": [when(r["publishedAt"]) for r in releases.result()],
@@ -150,7 +173,7 @@ def main(argv):
     found, wait = due(state, limits), wait_for(state)
     if argv:
         print(found[0][0] if found and not wait else "")
-    elif not found:
+    elif not found and not state["auditing"]:
         print("none due")
     else:
         for key, why in found:
