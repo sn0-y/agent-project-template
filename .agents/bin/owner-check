@@ -7,6 +7,7 @@ gh api "$repo/rules/branches/$main" --jq '
   [ .[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context ] as $checks |
   [ .[] | select(.type=="pull_request") ] as $pr |
   (["pull request required", (if ($pr|length) > 0 then "yes" else "not in rulesets" end)] | @tsv),
+  (if ($checks|index("verify (full)")) != null then ["verify (full)", "remove from PR requirements once verify (fast) passes"] | @tsv else empty end),
   ("verify (fast)" as $name |
   [$name, (if ($checks|index($name)) != null then "required" else "not listed in rulesets" end)] | @tsv)'
 gh api "$repo" --jq '
