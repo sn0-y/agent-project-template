@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# The build loop on a throwaway repository with a stand-in for gh.
+# Run by test-template inside an initialised copy     (project init deletes this file)
+set -euo pipefail
+copy=$(git rev-parse --show-toplevel)
+box=$(mktemp -d)
+trap 'rm -rf "$box"' EXIT
+export FAKE=$box/fake GIT_CONFIG_GLOBAL=/dev/null PYTHONDONTWRITEBYTECODE=1
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+mkdir "$FAKE"
+cat > "$FAKE/gh" <<'PY'
+#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+fake, args = Path(os.environ["FAKE"]), sys.argv[1:]
+with (fake / "log").open("a") as log: log.write(" ".join(args) + "\n")
+if (fake / "down").exists(): sys.exit("offline")
+if args[:2] == ["api", "graphql"]:
+    for i in json.loads((fake / "issues").read_text()):
+        print(json.dumps({"number": i["n"], "title": f"Task {i['n']}", "url": "u", "body": f"### Main files\n\n{i['files']}\n",
+            "milestone": {"title": "V1 Core"}, "labels": {"nodes": [{"name": l} for l in i.get("labels", [])]},
+            "blockedBy": {"pageInfo": {"hasNextPage": False}, "nodes": [{"number": b, "state": "OPEN"} for b in i.get("by", [])]}}))
+elif args[0] == "api": print("V1 Core")
+elif args[:2] == ["pr", "view"]: print((fake / "pr").read_text())
+PY
+chmod +x "$FAKE/gh"; export PATH="$FAKE:$PATH"
+git init -q --bare "$box/origin.git"
+git clone -q "$copy" "$box/main" 2>/dev/null; cd "$box/main"
+git remote set-url origin "$box/origin.git"; git switch -qC main; git push -q -u origin main
+git worktree add -q --no-track -b lead "$box/lead" origin/main
+cat > "$FAKE/issues" <<'J'
+[{"n":1,"files":"a.py"},{"n":2,"files":"b.py","by":[1]},{"n":3,"files":"a.py"},{"n":4,"files":"d.py"},{"n":5,"files":"e.py","labels":["needs-owner"]}]
+J
+pr() { echo "{\"state\":\"OPEN\",\"baseRefName\":\"$1\",\"headRefOid\":\"abcdef1234567890\",\"statusCheckRollup\":$2}" > "$FAKE/pr"; }
+has() { grep -qF -- "$1" <<< "$out" || { echo "missing: $1"; echo "$out"; exit 1; }; }
+hasnt() { if grep -qF -- "$1" <<< "$out"; then echo "unexpected: $1"; echo "$out"; exit 1; fi; }
+no() { if out=$("$@" 2>&1); then echo "should fail: $*"; exit 1; fi; }
+L=.agents/bin/loop
+hook() { python3 .agents/bin/hook.py stop <<< '{"stop_hook_active":true}' 2>&1; }
+
+no $L start; has 'linked worktree'
+cd "$box/lead"
+out=$($L next); has 'No loop is running'
+hook   # without a loop the lead may stop
+out=$($L start); has 'everyMs 1800000'
+[[ $(git branch --show-current) == loop/v1-core ]]
+git ls-remote --exit-code origin refs/heads/loop/v1-core > /dev/null
+no $L start; has 'already runs'
+# One job per model; 3 shares a file with 1, 2 waits for 1, 5 is the owner's.
+out=$($L next); has 'Build #1'; has 'Build #4'; hasnt '#2'; hasnt '#3'; hasnt '#5'
+# The stop hook holds the lead, three times for the same state, and never another worktree.
+for _ in 1 2 3; do code=0; out=$(hook) || code=$?; [[ $code == 2 ]]; has 'Build #1'; done
+hook
+(cd "$box/main" && hook)
+out=$($L build 1 gemini t1 "$box/lead"); has 'Build #4'
+code=0; hook > /dev/null || code=$?; [[ $code == 2 ]]   # progress starts the count again
+no $L build 4 gemini t9; has 'No room'
+out=$($L build 4 gpt t4); has 'WAIT for #1, #4'
+hook   # everyone is busy, so ending the turn is right
+out=$($L check); has 'ok #1'; has 'ok #4'
+python3 - <<'PY'
+import json; p="../main/.git/agent-loop.json"; s=json.load(open(p))
+for j in s["tasks"].values(): j["since"] -= 2400; j["moved"] = 0
+json.dump(s, open(p, "w"))
+PY
+out=$($L check); has 'LOOK #1'; has 'LOOK #4'
+echo work > a.py; out=$($L check); has 'ok #1'; has 'LOOK #4'; rm a.py
+# The other model reviews, as soon as it is free.
+out=$($L built 1 11); has 'WAIT for #4'
+out=$($L fail 4 hung); has 'Review pull request #11 for #1'; has 'with gpt'; has 'Fix (attempt 2 of 3: hung) #4'; has 'with gemini'
+$L review 1 gpt r1 > /dev/null
+# Merging needs the loop branch, the reviewed commit and finished, passing checks.
+ok='[{"conclusion":"SUCCESS"}]'
+pr main "$ok"; no $L merge 1 abcdef1; has 'targets main'
+pr loop/v1-core "$ok"; no $L merge 1 9999999; has 'Review the latest commit'
+pr loop/v1-core '[]'; no $L merge 1 abcdef1; has 'No checks'
+pr loop/v1-core '[{"conclusion":"SUCCESS"},{"status":"IN_PROGRESS","conclusion":""}]'; no $L merge 1 abcdef1; has 'still running'
+pr loop/v1-core '[{"conclusion":"FAILURE"}]'; no $L merge 1 abcdef1; has 'check failed'
+if grep -q '^pr merge' "$FAKE/log"; then exit 1; fi
+pr loop/v1-core "$ok"; out=$($L merge 1 abcdef1); grep -q '^pr merge 11 --squash --match-head-commit abcdef1234567890' "$FAKE/log"
+has '#4'; has 'Build #2'   # merged into the loop branch counts, though the issue is still open
+# A model without quota is skipped, and with none left the loop waits instead of finishing.
+out=$($L limit gpt 60); has 'with gemini'; hasnt 'with gpt'
+out=$($L limit gemini 90); has 'WAIT for quota'
+hook
+$L limit gemini 0 > /dev/null; out=$($L limit gpt 0); has 'START'
+out=$($L limit lead 30); has 'WAIT for quota'; $L limit lead 0 > /dev/null
+# Three failures park a task for the owner.
+$L build 4 gemini t5 > /dev/null; $L fail 4 again > /dev/null; $L build 4 gemini t6 > /dev/null; $L fail 4 still > /dev/null
+grep -q '^issue edit 4 --add-label needs-owner' "$FAKE/log"
+$L park 2 'copy missing' > /dev/null; out=$($L park 3 'copy missing'); has 'FINISH: everything left needs the owner'
+# GitHub being offline never traps the lead or loses what was recorded.
+touch "$FAKE/down"; hook; no $L limit gpt 5; rm "$FAKE/down"
+grep -q '"gpt"' ../main/.git/agent-loop.json
+$L stop > /dev/null; out=$($L check); has 'Delete its scheduled check'; hook
+# Starting again resumes: merged work stays done and parked tasks get new attempts.
+$L start > /dev/null; out=$($L next); hasnt '#1'; has 'attempt 1 of 3'
+echo "loop OK"

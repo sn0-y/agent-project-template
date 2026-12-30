@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""Keep one milestone moving: a lead session hands tasks to a small pool of models, one job per model.
+
+  loop start [MILESTONE]        create or resume the loop branch; run it in the lead's own linked worktree
+  loop next                     what the lead should do now
+  loop check                    the same, plus which workers look stuck (the scheduled check runs this)
+  loop build N WORKER THREAD [PATH]     record that a worker started or resumed task N
+  loop built N PR               the worker opened its pull request to the loop branch
+  loop review N WORKER THREAD   record that a reviewer started on task N
+  loop merge N COMMIT           merge the pull request, only at the reviewed commit and with passing checks
+  loop fail N REASON            findings, a crash or a hang; the task is parked after too many
+  loop park N REASON            it needs the owner: label it and carry on with the rest
+  loop limit WORKER MINUTES     a model (or "lead") is out of quota; 0 clears it
+  loop stop                     end the loop
+
+State lives in the shared Git folder, so it survives restarts. Settings: "loop" in .agents/project.json.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from agentlib import ROOT, die, git, load, loop_settings, loop_state_file  # noqa: E402
+
+ACTIVE = {"building", "reviewing"}
+NUDGES = 3  # how often the stop hook may repeat itself while nothing changes
+BAD_CHECKS = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
+
+
+def waves():
+    sys.dont_write_bytecode = True
+    loader = importlib.machinery.SourceFileLoader("waves", str(Path(__file__).with_name("waves")))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("waves", loader))
+    loader.exec_module(module)
+    return module
+
+
+def gh(*args):
+    try:
+        result = subprocess.run(["gh", *args], cwd=ROOT, text=True, capture_output=True, timeout=60)
+    except (FileNotFoundError, subprocess.TimeoutExpired) as problem:
+        die(f"gh: {type(problem).__name__}")
+    if result.returncode:
+        die(f"gh {' '.join(args[:2])} failed: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def read():
+    path = loop_state_file()
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def save(state):
+    path = loop_state_file()
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(state, indent=2) + "\n")
+    temporary.replace(path)
+
+
+def plan(state, tasks, settings, now, overlap):
+    """What can start now. tasks: {number: {"blockers", "files", "owner", "title"}} for open issues.
+
+    Returns {"start": [(kind, number, worker)], "wait": seconds or None, "active": [...], "left": [...]}.
+    """
+    jobs = {int(n): job for n, job in state["tasks"].items()}
+    limits = {name: until for name, until in state["limits"].items() if until > now}
+    active = [n for n, job in jobs.items() if job["state"] in ACTIVE]
+    done = {n for n, job in jobs.items() if job["state"] == "done"}
+    parked = {n for n, job in jobs.items() if job["state"] == "parked"}
+    left = [n for n in sorted(tasks) if n not in done and n not in parked and not tasks[n]["owner"]]
+    result = {"start": [], "active": active, "left": left,
+              "wait": min(limits.values()) - now if limits else None}
+    if "lead" in limits:
+        result["wait"] = limits["lead"] - now
+        return result
+    busy = {jobs[n]["worker"] for n in active}
+    idle = [w["name"] for w in settings["workers"] if w["name"] not in busy and w["name"] not in limits]
+    room = settings["max_active"] - len(active)
+    built = {name: sum(job.get("builder") == name for job in jobs.values()) for name in idle}
+    # Started tasks keep their files until they are merged, also while they wait for a review.
+    held = [tasks[n]["files"] or [] for n in jobs if n in tasks and jobs[n]["state"] not in {"done", "parked"}]
+
+    def take(kind, number, worker):
+        nonlocal room
+        idle.remove(worker)
+        room -= 1
+        result["start"].append((kind, number, worker))
+
+    order = [(n, "review") for n in left if jobs.get(n, {}).get("state") == "built"]
+    order += [(n, "fix") for n in left if jobs.get(n, {}).get("state") == "failed"]
+    for number, kind in order:
+        if room <= 0 or not idle:
+            return result
+        builder = jobs[number].get("builder")
+        if kind == "fix":
+            take(kind, number, builder if builder in idle else idle[0])
+            continue
+        others = [name for name in idle if name != builder]
+        # Another model reviews. The builder's model does it, in a fresh thread, only if no other has quota.
+        if others or all(w["name"] == builder or w["name"] in limits for w in settings["workers"]):
+            take(kind, number, others[0] if others else builder)
+    for number in left:
+        if room <= 0 or not idle:
+            break
+        files = tasks[number]["files"] or []
+        if number in jobs or any(b not in done for b in tasks[number]["blockers"]) or any(overlap(files, h) for h in held):
+            continue
+        take("build", number, min(idle, key=lambda name: built[name]))
+        held.append(files)
+    if idle and room > 0:
+        result["wait"] = None  # a free model found nothing to do, so quota isn't what holds the rest up
+    return result
+
+
+def open_tasks(state, module):
+    issues, tasks = module.milestone_tasks(state["milestone"])
+    return {n: {"blockers": t["blockers"], "files": t["files"], "owner": "needs-owner" in issues[n]["names"],
+                "title": issues[n]["title"]} for n, t in tasks.items()}
+
+
+def describe(state, tasks, result, settings):
+    lines = []
+    for kind, n, worker in result["start"]:
+        model = " or ".join(next(w["models"] for w in settings["workers"] if w["name"] == worker))
+        job = state["tasks"].get(str(n), {})
+        what = {"build": "Build", "review": f"Review pull request #{job.get('pr')} for",
+                "fix": f"Fix (attempt {job.get('failures', 0) + 1} of {settings['attempts']}: {job.get('reason')})"}[kind]
+        lines.append(f"START {what} #{n} {tasks[n]['title']} with {worker} ({model})")
+    if result["start"]:
+        return lines
+    if result["active"]:
+        return ["WAIT for " + ", ".join(f"#{n}" for n in result["active"]) + ". End your turn: a finished worker wakes you."]
+    if result["left"] and result["wait"]:
+        return [f"WAIT for quota, about {int(result['wait'] // 60) + 1} minutes. End your turn: the scheduled check continues."]
+    waiting = [n for n in tasks if state["tasks"].get(str(n), {}).get("state") != "done"]
+    if waiting:
+        return ["FINISH: everything left needs the owner or waits for something that does: "
+                + ", ".join(f"#{n}" for n in waiting)]
+    return ["FINISH: every task is merged into the loop branch"]
+
+
+def signature(path):
+    """Changes whenever the worker commits or edits a file; None if the worktree can't be read."""
+    head = git("rev-parse", "HEAD", check=False, cwd=path) if path and Path(path).is_dir() else None
+    if head is None:
+        return None
+    names = (git("ls-files", "-z", "--modified", "--others", "--exclude-standard", check=False, cwd=path) or "").split("\0")
+    times = [(Path(path) / name).stat().st_mtime for name in names if name and (Path(path) / name).is_file()]
+    return f"{head} {len(names)} {max(times, default=0)}"
+
+
+def health(state, settings, now):
+    lines = []
+    for n, job in state["tasks"].items():
+        if job["state"] not in ACTIVE:
+            continue
+        mark = signature(job.get("path")) if job["state"] == "building" else None
+        if mark and mark != job.get("mark"):
+            job["mark"], job["moved"] = mark, now
+        quiet = int((now - max(job.get("moved", 0), job["since"])) // 60)
+        verdict = "LOOK" if quiet >= settings["check_minutes"] else "ok"
+        lines.append(f"{verdict} #{n} {job['state']} by {job['worker']}, thread {job['thread']}: "
+                     f"{'no file change' if mark else 'running'} for {quiet} min")
+    if any(line.startswith("LOOK") for line in lines):
+        lines.append("For each LOOK, read that thread once. Still working: leave it. Waiting for an answer the spec gives: "
+                     "answer it. Out of quota: loop limit. Crashed or hung: cancel the worker, then loop fail.")
+    return lines
+
+
+def start(cfg, title):
+    if not (ROOT / ".git").is_file():
+        die("Start the loop from the lead's own linked worktree.")
+    old = read()
+    if old and old["active"]:
+        die(f"A loop already runs on {old['branch']} from {old['lead']}. End it with loop stop.")
+    if git("status", "--porcelain", cwd=ROOT):
+        die("Commit or move the changes in this worktree first.")
+    module = waves()
+    title = title or module.open_milestone()
+    if not title:
+        die("No open milestone. The loop runs in Build, after Plan is approved.")
+    branch = "loop/" + (re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "milestone")
+    main = cfg.get("default_branch", "main")
+    git("fetch", "--quiet", "origin", cwd=ROOT)
+    if git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}", check=False, cwd=ROOT) is None:
+        git("switch", "--quiet", "--no-track", "-c", branch, f"origin/{main}", cwd=ROOT)
+        git("push", "--quiet", "-u", "origin", branch, cwd=ROOT)
+    elif git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", check=False, cwd=ROOT) is None:
+        git("switch", "--quiet", "--track", f"origin/{branch}", cwd=ROOT)
+    else:
+        git("switch", "--quiet", branch, cwd=ROOT)
+    kept = old["tasks"] if old and old["branch"] == branch else {}
+    for job in kept.values():  # their threads belonged to the loop that ended
+        if job["state"] in ACTIVE:
+            job.update(state="built" if job["state"] == "reviewing" else "failed", reason="the last loop was stopped")
+        elif job["state"] == "parked":  # skipped as long as the issue still has the needs-owner label
+            job.update(state="failed", failures=0)
+    save({"active": True, "milestone": title, "branch": branch, "lead": str(ROOT), "tasks": kept, "limits": {}, "nudges": {}})
+    minutes = loop_settings(cfg)["check_minutes"]
+    print(f"Loop on {branch} for {title}.\nSchedule the check now: every {minutes} minutes (everyMs {minutes * 60000}), bound to this "
+          "thread, prompt: Run .agents/bin/loop check and do what it says.")
+
+
+def merge(state, n, job, commit):
+    if job["state"] != "reviewing":
+        die(f"#{n} is {job['state']}, not reviewed yet.")
+    pr = json.loads(gh("pr", "view", str(job["pr"]), "--json", "state,baseRefName,headRefOid,statusCheckRollup"))
+    if pr["baseRefName"] != state["branch"]:
+        die(f"Pull request #{job['pr']} targets {pr['baseRefName']}. The loop merges only into {state['branch']}.")
+    if pr["state"] != "MERGED":
+        if len(commit) < 7 or not pr["headRefOid"].startswith(commit):
+            die(f"The review covered {commit}, but the pull request is at {pr['headRefOid'][:12]}. Review the latest commit.")
+        results = [(c.get("conclusion") or c.get("state") or "PENDING").upper() for c in pr["statusCheckRollup"] or []]
+        if not results:
+            die("No checks have run on the pull request yet. CI must cover loop/** (run .agents/bin/project render).")
+        if any(r in BAD_CHECKS for r in results):
+            die("A check failed. Record it with loop fail.")
+        if any(r not in {"SUCCESS", "NEUTRAL", "SKIPPED"} for r in results):
+            die("Checks are still running. Merge when they have finished.")
+        gh("pr", "merge", str(job["pr"]), "--squash", "--match-head-commit", pr["headRefOid"])
+    job.update(state="done")
+
+
+def park(job, n, reason):
+    job.update(state="parked", reason=reason)
+    gh("issue", "edit", str(n), "--add-label", "needs-owner", "--remove-label", "in-progress")
+    gh("issue", "comment", str(n), "--body", f"Parked by the build loop: {reason}")
+
+
+def stop_reason(cfg):
+    """Why the lead may not stop yet, or "". Used by hook.py; only the lead's own checkout is ever held."""
+    state = read()
+    if not state or not state["active"] or state["lead"] != str(ROOT):
+        return ""
+    settings, module = loop_settings(cfg), waves()
+    tasks = open_tasks(state, module)
+    result = plan(state, tasks, settings, time.time(), module.overlap)
+    lines = describe(state, tasks, result, settings)
+    if lines[0].startswith("WAIT"):
+        return ""
+    key = json.dumps([state["tasks"], lines], sort_keys=True)
+    count = state["nudges"].get("count", 0) + 1 if state["nudges"].get("key") == key else 1
+    if count > NUDGES:
+        return ""
+    state["nudges"] = {"key": key, "count": count}
+    save(state)
+    return "The build loop has work you can start now:\n" + "\n".join(lines)
+
+
+def main(argv):
+    if not argv or argv[0].startswith("-"):
+        die(__doc__)
+    cmd, args, cfg, now = argv[0], argv[1:], load(), time.time()
+    if cmd == "start":
+        return start(cfg, " ".join(args))
+    if cmd == "stop-reason":
+        print(stop_reason(cfg), end="")
+        return
+    state = read()
+    if not state or not state["active"]:
+        print("No loop is running. Delete its scheduled check if there still is one.")
+        return
+    settings = loop_settings(cfg)
+    names = [w["name"] for w in settings["workers"]]
+
+    def need(count, *more):
+        if len(args) < count or (not more and len(args) > count):
+            die(__doc__)
+
+    if cmd == "stop":
+        state["active"] = False
+        save(state)
+        print("Loop ended. Delete its scheduled check and cancel workers that still run.")
+        return
+    if cmd == "limit":
+        need(2)
+        if args[0] not in [*names, "lead"] or not args[1].isdigit():
+            die(f"loop limit {'|'.join([*names, 'lead'])} MINUTES")
+        state["limits"][args[0]] = now + int(args[1]) * 60
+    elif cmd in {"build", "built", "review", "merge", "fail", "park"}:
+        need({"build": 3, "review": 3}.get(cmd, 2), *(["more"] if cmd in {"build", "fail", "park"} else []))
+        n = args[0].lstrip("#")
+        if not n.isdigit():
+            die(f"Not an issue number: {args[0]}")
+        job = state["tasks"].get(n, {"state": "new", "failures": 0})
+        allowed = {"build": {"new", "failed"}, "built": {"building"}, "review": {"built"}, "merge": {"reviewing"},
+                   "fail": {"building", "built", "reviewing"}, "park": {"new", "building", "built", "reviewing", "failed"}}
+        if job["state"] not in allowed[cmd]:
+            die(f"#{n} is {job['state']}; loop {cmd} doesn't apply.")
+        if cmd in {"build", "review"}:
+            running = [j for j in state["tasks"].values() if j["state"] in ACTIVE]
+            if args[1] not in names:
+                die(f"Unknown worker {args[1]}. Choose one of: {', '.join(names)}.")
+            if len(running) >= settings["max_active"] or any(j["worker"] == args[1] for j in running):
+                die("No room: one job per model, and at most "
+                    f"{settings['max_active']} at once. Cancel the worker you just started.")
+            job.update(state="building" if cmd == "build" else "reviewing", worker=args[1], thread=args[2], since=now)
+            if cmd == "build":
+                job.update(builder=args[1], path=args[3] if len(args) > 3 else job.get("path"))
+        elif cmd == "built":
+            if not args[1].lstrip("#").isdigit():
+                die(f"Not a pull request number: {args[1]}")
+            job.update(state="built", pr=int(args[1].lstrip("#")))
+        elif cmd == "merge":
+            merge(state, n, job, args[1])
+        elif cmd == "park":
+            park(job, n, " ".join(args[1:]))
+        else:
+            job.update(state="failed", failures=job["failures"] + 1, reason=" ".join(args[1:]))
+            if job["failures"] >= settings["attempts"]:
+                park(job, n, f"failed {job['failures']} times, last: {job['reason']}")
+        state["tasks"][n] = job
+    elif cmd not in {"next", "check"} or args:
+        die(__doc__)
+    if cmd == "check":
+        print("\n".join(health(state, settings, now)) or "No worker is running.")
+    save(state)  # before GitHub is asked, so an outage can't lose what was just recorded
+    if state["lead"] == str(ROOT):
+        git("fetch", "--quiet", "origin", state["branch"], check=False, cwd=ROOT)
+        if git("merge", "--quiet", "--ff-only", f"origin/{state['branch']}", check=False, cwd=ROOT) is None:
+            print("note: this checkout could not be brought up to date; new workers would start from old code")
+    module = waves()
+    tasks = open_tasks(state, module)
+    print("\n".join(describe(state, tasks, plan(state, tasks, settings, now, module.overlap), settings)))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

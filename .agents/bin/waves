@@ -80,14 +80,12 @@ def open_blockers(issue):
     return [b["number"] for b in issue["blockedBy"]["nodes"] if b["state"] == "OPEN"]
 
 
-def main(argv):
-    if argv[:1] and argv[0].startswith("-"):
-        die(__doc__)
-    limit = max(1, load().get("workspace", {}).get("max_sessions", 3))
-    title = argv[0] if argv else gh("api", "repos/{owner}/{repo}/milestones?state=open&sort=due_on&direction=asc",
-                                    "--jq", '.[0].title // ""').strip()
-    if not title:
-        die("No open milestone. Tasks and waves come in Plan, after the spec is frozen and the design approved.")
+def open_milestone():
+    return gh("api", "repos/{owner}/{repo}/milestones?state=open&sort=due_on&direction=asc", "--jq", '.[0].title // ""').strip()
+
+
+def milestone_tasks(title):
+    """({number: issue}, {number: task for plan()}) for the open tasks of a milestone."""
     pages = gh("api", "graphql", "--paginate", "-F", "owner={owner}", "-F", "repo={repo}", "-f", f"query={QUERY}",
                "--jq", ".data.repository.issues.nodes[]")
     issues = {i["number"]: i for i in map(json.loads, pages.splitlines())
@@ -97,6 +95,17 @@ def main(argv):
         issue["names"] = {label["name"] for label in issue["labels"]["nodes"]}
         tasks[number] = {"files": main_files(issue["body"] or ""), "gate": "gate" in issue["names"],
                          "blockers": open_blockers(issue)}
+    return issues, tasks
+
+
+def main(argv):
+    if argv[:1] and argv[0].startswith("-"):
+        die(__doc__)
+    limit = max(1, load().get("workspace", {}).get("max_sessions", 3))
+    title = argv[0] if argv else open_milestone()
+    if not title:
+        die("No open milestone. Tasks and waves come in Plan, after the spec is frozen and the design approved.")
+    issues, tasks = milestone_tasks(title)
     if not tasks:
         print(f"No open tasks in {title}.")
         return

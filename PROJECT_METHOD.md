@@ -1,6 +1,6 @@
 # Project Method
 
-_Version 3 · 2026-12-24 · Maintainer: [@sn0-y](https://github.com/sn0-y) · Changes only through a retro_
+_Version 4 · 2026-12-30 · Maintainer: [@sn0-y](https://github.com/sn0-y) · Changes only through a retro_
 
 One method from idea to maintenance for every project, personal or client, built to be run by
 the owner together with AI coding agents (Claude Code, Codex, Antigravity and others). The order
@@ -15,6 +15,7 @@ and the gates stay fixed; only the depth changes with project size.
 - [Tracks](#tracks)
 - [Phases](#phases)
 - [The build loop](#the-build-loop)
+- [Unattended loop](#unattended-loop)
 - [Audits](#audits)
 - [Definition of Done and task rules](#definition-of-done-and-task-rules)
 - [Labels](#labels)
@@ -31,7 +32,7 @@ and the gates stay fixed; only the depth changes with project size.
 - **One phase at a time.** A phase ends only when its gate is met, and the session stops there for the owner. Nothing from a later phase is written early: a plan built on unanswered questions gets redone.
 - **Small, visible progress.** Tasks take a day or less and ship as reviewed pull requests.
 - **Evidence over claims.** A criterion is met when a test or a recorded observation shows it. Passing checks show the code holds together, not that a requirement is met.
-- **Agents propose, the owner decides.** Agents draft, implement, verify and review; approvals, merges, releases and anything live stay with the owner. The one exception is a low-risk [audit](#audits) pull request.
+- **Agents propose, the owner decides.** Agents draft, implement, verify and review; approvals, merges, releases and anything live stay with the owner. The exceptions are a low-risk [audit](#audits) pull request and task pull requests into a [loop branch](#unattended-loop).
 - **New ideas go to the backlog.** Only the owner can pull one into the open milestone, and then it follows [scope changes](#4--build).
 - **Improve the method, not mid-project.** Changes to this document happen at the retro.
 
@@ -83,7 +84,7 @@ No `plan.md`, `next-session.md`, `CHANGELOG.md` or `retro.md`: their GitHub equi
 | --- | --- | --- |
 | **Owner** | Decides go/no-go, answers clarify questions, accepts decisions, signs off, merges, tags, deploys, runs migrations and live checks | Lets an unreviewed change reach the default branch |
 | **Integrator** | One designated session or person: creates milestones and issues, updates the Build gate, owns shared contracts, dependencies, lockfiles and root docs, runs gate tasks | Changes scope without the owner |
-| **Agent session** | Claims one ready task, implements it in its own worktree, verifies, opens a PR, resolves review | Merges without the owner's word for that PR (low-risk audit PRs excepted), pushes to the default branch, touches live services or secrets |
+| **Agent session** | Claims one ready task, implements it in its own worktree, verifies, opens a PR, resolves review | Merges without the owner's word for that PR (low-risk audit PRs and an unattended loop's own branch excepted), pushes to the default branch, touches live services or secrets |
 | **Reviewer** | A review bot and/or an independent session: reviews every PR diff | Approves its own author's work |
 
 ## Tracks
@@ -166,9 +167,21 @@ Keep it running and feed new work back through the spec.
 4. **Verify.** `.agents/bin/workspace fast` before every commit (the pre-commit hook enforces it), plus the surface checklist in the verify skill. UI changes also get a real-browser check. Results are PASS, FAIL, BLOCKED or NOT RUN, never "should work".
 5. **Deliver.** Commit with `(#issue)`, push, open a PR to the default branch with the evidence table. `Closes #n` only when every criterion has evidence.
 6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; fix or explain each finding; defer only into linked `finding` issues. A PR isn't handed over while either is still running.
-7. **Merge.** The owner reviews and merges. An agent merges only when the owner says so for that PR, or for its own [low-risk audit PR](#audits), and only once checks and review are done. CI runs the integration gate on the default branch, because PRs that pass alone can fail together.
+7. **Merge.** The owner reviews and merges. An agent merges only when the owner says so for that PR, for its own [low-risk audit PR](#audits), or into a [loop branch](#unattended-loop), and only once checks and review are done. CI runs the integration gate on the default branch, because PRs that pass alone can fail together.
 8. **Clean up.** After the merge, run `.agents/bin/workspace sweep` from the main checkout. It removes merged worktrees with their test services and branches, and keeps anything unmerged or uncommitted. It then closes issues whose work has merged and epics whose sub-issues are all closed, and lists issues that may be done: check those against the code and close the finished ones. `workspace new` does the same first, so merges made on GitHub are caught too.
 9. **Pause.** Unfinished work gets a Handoff comment before the session ends.
+
+## Unattended loop
+
+The owner can start a loop that works through the open milestone without waiting for a merge after every task.
+One lead session runs it with a small pool of other models (`loop` in `.agents/project.json`). The `-loop` skill holds the steps.
+
+- **Its own branch.** Task pull requests go to `loop/<milestone>` and the lead merges them there. The owner reviews one pull request from that branch to the default branch, and only the owner merges it.
+- **Few workers.** One job per model, two at once by default, reviewers included. Workers never start subagents.
+- **A different model reviews.** The builder's own model reviews, in a fresh session, only when no other has quota left.
+- **It keeps going.** `.agents/bin/loop next` names the next step, the stop hook holds the lead while there is one, and a check every 30 minutes finds stuck workers and starts the lead again.
+- **It parks, it doesn't ask.** A task that needs the owner, or fails three times, gets `needs-owner` and the loop goes on with the rest.
+- **It ends** when nothing is left that it can do. Quota limits pause it.
 
 ## Audits
 
@@ -214,7 +227,7 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 | Build | Implements one task at a time, writes tests from criteria, verifies, reviews | Reviews and merges PRs |
 | Release, Maintain | Drafts release notes and the retro, updates the spec first for changes | Tags, deploys, signs off, agrees method changes |
 
-**Skills.** `.agents/bin/project init` generates one skill per job, prefixed with the project's short name: `-usage`, `-define`, `-task`, `-verify`, `-ui-check` (projects with a UI), `-review`, `-handoff`, `-release`, `-audit`. They are short on purpose: each step is a sentence an agent can follow without interpretation. Lessons learned go below the keep line of the relevant skill, where re-rendering preserves them.
+**Skills.** `.agents/bin/project init` generates one skill per job, prefixed with the project's short name: `-usage`, `-define`, `-task`, `-verify`, `-ui-check` (projects with a UI), `-review`, `-handoff`, `-release`, `-audit`, `-loop`. They are short on purpose: each step is a sentence an agent can follow without interpretation. Lessons learned go below the keep line of the relevant skill, where re-rendering preserves them.
 
 **Session limits.**
 
@@ -226,7 +239,7 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 
 **Parallel sessions.** Start a wave only when the one before it has merged. Keep to `workspace.max_sessions` sessions on one machine (3 by default). Checks marked `exclusive`, such as browser suites, run one at a time across worktrees: running them side by side causes timeouts that look like failures.
 
-**Delegation.** Only for many independent tasks where parallelism helps, and only with the same provider. Each child gets its own worktree, issue, criteria, boundaries and usage budget, and leaves uncommitted edits. The parent reviews, verifies and commits.
+**Delegation.** Only for many independent tasks where parallelism helps, and only with the same provider, except in an [unattended loop](#unattended-loop). Each child gets its own worktree, issue, criteria, boundaries and usage budget, and leaves uncommitted edits. The parent reviews, verifies and commits. A loop's builder commits and opens its own pull request, so a crash loses nothing.
 
 ## Safety
 

@@ -1,0 +1,54 @@
+---
+name: {{slug}}-loop
+description: Lead an unattended build loop that works through the open milestone with a small pool of other models. Use only when the owner asks to start, resume or stop a build loop, or when a scheduled loop check arrives.
+---
+
+{{generated}}
+
+You are the lead. You pick, brief, check and merge into the loop branch; you don't write features. This needs T3 Code's tools (`delegate_task`, `schedule_task`). If they are missing, say so and stop.
+
+**Pool.** {{loop_pool}}. One job per model and at most {{loop_active}} workers at once, reviewers included. Never add others or use native subagents.
+
+## Start
+
+1. The Build gate must say Build and name the open milestone. Work in your own linked worktree, set up with `.agents/bin/workspace setup`.
+2. Call `orchestrator_capabilities` and find each model in the pool. If a model is missing, tell the owner before starting.
+3. Run `.agents/bin/loop start`.
+4. Call `schedule_task` with `{"type":"interval","everyMs":{{loop_ms}}}`, `bindToCurrentThread: true` and the prompt `Run .agents/bin/loop check and do what it says.` Keep its id.
+5. Tell the owner once: turn on **Settings → Threads → Resume after usage limits** in T3 Code, use a permission mode that doesn't ask, and keep the computer awake.
+
+## Each turn
+
+Run `.agents/bin/loop next` and do what it prints. It repeats that after every other loop command.
+
+- **START Build.** Read the worker's quota with {{slug}}-usage. At the limit, run `loop limit WORKER MINUTES` until its reset. Otherwise claim the issue, send the builder brief with `delegate_task` (`mode: "async"`, `isolation: "worktree"`, the worker's model), then run `loop build N WORKER THREAD PATH`. Leave out PATH if you don't know it.
+- **Builder finished.** Check that the pull request exists and targets the loop branch, then `loop built N PR`.
+- **START Review.** Send the reviewer brief the same way, always in a new thread, then `loop review N WORKER THREAD`.
+- **Reviewer finished.** PASS: `loop merge N COMMIT` with the commit it reviewed. If checks are still running, wait for them with `watch_pull_request`. Findings: put them on the pull request, then `loop fail N REASON`.
+- **START Fix.** Send the findings to the builder's thread with `t3_thread_send`. If another model has to do it, start it with the builder brief, the branch and the findings. Then `loop build` again.
+- **WAIT.** End your turn. Finished workers and the check wake you. Never poll or sleep.
+- **FINISH.** See below.
+
+Never ask the owner in the middle. If the spec doesn't answer something, use a placeholder when the task can go on, otherwise `loop park N REASON`, and carry on with the rest. At your own session limit, run `loop limit lead MINUTES` until the reset and end your turn.
+
+## The check, every {{loop_minutes}} minutes
+
+Run `.agents/bin/loop check`. For each line that says LOOK, read that thread once with `t3_thread_read` and decide: working, waiting, out of quota, or stuck. Cancel a stuck worker with `task_cancel` before `loop fail`. Keep this short: no report when all is well.
+
+## Briefs
+
+Put the issue text, criteria, main files and boundaries in every brief, with the usage limit ({{usage_limit}}%), the current reading and the reset time. No credentials or user data.
+
+**Builder.** "Build issue #N, only that. Start no subagents or other threads. Run `.agents/bin/workspace setup`, then follow {{slug}}-task from the baseline on and {{slug}}-verify. Commit with (#N), push your branch and open a pull request to LOOP_BRANCH with `Part of #N` and the evidence table. Don't merge, don't wait for a review bot. If you are blocked, say what is missing and end. Reply with the branch, the worktree path, the pull request and the commit."
+
+**Reviewer.** "Review pull request #PR for issue #N. You didn't write it. Change nothing and start no subagents. Run `.agents/bin/workspace setup`, check out the pull request's latest commit, run `.agents/bin/workspace fast origin/LOOP_BRANCH` and test every criterion against the code. Reply PASS or FAIL, the full commit, and each finding with file, line and what goes wrong. Only real problems fail it."
+
+## Finish
+
+1. If anything was merged, run `.agents/bin/workspace full origin/{{default_branch}}` in your worktree. If it fails, open a task in the milestone for the cause and carry on with the loop.
+2. Open one pull request from the loop branch to {{default_branch}}, with `Closes #N` for each merged task whose criteria all have evidence, `Part of #N` for the others, and a list of parked tasks. Follow {{slug}}-review for the review bot. The owner merges it, never you.
+3. Run `.agents/bin/loop stop`, delete the scheduled check, and leave a {{slug}}-handoff comment: merged, parked and why, and what the owner has to do.
+
+If the owner tells you to stop earlier, cancel the workers and do step 3 only. `loop start` on the same milestone resumes.
+
+{{keep}}

@@ -6,7 +6,7 @@ for config in .agents/project.json .agents/hooks.json .codex/hooks.json .claude/
   python3 -m json.tool "$config" >/dev/null
 done
 for script in .agents/bin/{pre-push,status,owner-check,test-workspace} .agents/templates/runner.sh; do bash -n "$script"; done
-for script in .agents/bin/{agentlib.py,hook.py,workspace,verify,pre-commit,project,waves}; do
+for script in .agents/bin/{agentlib.py,hook.py,workspace,verify,pre-commit,project,waves,loop}; do
   python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$script"
 done
 hook() { python3 .agents/bin/hook.py "$@"; }
@@ -25,6 +25,8 @@ hook stop <<< '{"stop_hook_active":true}'
 main=$(python3 -c 'import json; print(json.load(open(".agents/project.json")).get("default_branch","main"))')
 if .agents/bin/pre-push <<< "refs/heads/topic a refs/heads/$main b" 2>/dev/null; then exit 1; fi
 .agents/bin/pre-push <<< 'refs/heads/topic a refs/heads/topic b'
+.agents/bin/pre-push <<< 'refs/heads/loop/v1 a refs/heads/loop/v1 0000000000000000000000000000000000000000'
+if .agents/bin/pre-push <<< 'refs/heads/loop/v1 a refs/heads/loop/v1 b' 2>/dev/null; then exit 1; fi
 
 # A partial commit must fail before any service or check runs, and secrets must never be staged.
 root=$PWD

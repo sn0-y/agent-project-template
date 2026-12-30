@@ -11,6 +11,24 @@ SECRET_FILE = r"(^|/)\.env($|\.)"
 SECRET_ALLOWED = r"\.env\.(example|schema|sample)$"
 
 
+LOOP = {
+    # models: names to look for in the client's model list, best first. usage: flag of the quota command.
+    "workers": [{"name": "gemini", "models": ["Orchestrator (Gemini Neon)", "Gemini Neon"], "usage": "--antigravity"},
+                {"name": "gpt", "models": ["GPT-6.3 Astra"], "usage": "--codex"}],
+    "max_active": 2, "check_minutes": 30, "attempts": 3,
+}
+
+
+def loop_settings(cfg):
+    """The build loop's settings; projects set up before it existed get the defaults."""
+    return {**LOOP, **cfg.get("loop", {})}
+
+
+def loop_state_file():
+    """In the Git folder all worktrees share, so every session sees the same loop."""
+    return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=ROOT)) / "agent-loop.json"
+
+
 def load(required=True):
     """Return the project config, or None before init."""
     if not CONFIG.exists():

@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from agentlib import load  # noqa: E402
+from agentlib import load, loop_state_file  # noqa: E402
 
 event = json.load(sys.stdin)
 phase = sys.argv[1]
@@ -28,6 +28,29 @@ def deny(reason):
         print(reason, file=sys.stderr)
         sys.exit(2)
 
+
+def keep_going(reason):
+    if agy:
+        print(json.dumps({"decision": "continue", "reason": reason}))
+        sys.exit(0)
+    print(reason, file=sys.stderr)
+    sys.exit(2)
+
+
+def loop_reason():
+    """What the build loop's lead can still start. Any problem lets it stop: the scheduled check starts it again."""
+    try:
+        if not loop_state_file().exists():
+            return ""
+        script = Path(__file__).with_name("loop")
+        return subprocess.run([sys.executable, str(script), "stop-reason"], text=True, capture_output=True,
+                              timeout=45).stdout.strip()
+    except (OSError, SystemExit, subprocess.SubprocessError):
+        return ""
+
+
+if phase == "stop" and (waiting := loop_reason()):
+    keep_going(waiting)
 
 if phase == "start":
     message = f"Use a dedicated worktree. Check {slug}-usage and {slug}-task before work."
@@ -50,7 +73,6 @@ elif phase == "stop" and not event.get("stop_hook_active"):
             marker = Path(git_dir) / f"agent-stop-{key}"
             if not marker.exists():
                 marker.touch()
-                print(json.dumps({"decision": "continue", "reason": reason}))
+                keep_going(reason)
         else:
-            print(reason, file=sys.stderr)
-            sys.exit(2)
+            keep_going(reason)
