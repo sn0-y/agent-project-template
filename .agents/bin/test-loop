@@ -70,12 +70,13 @@ out=$($L built 1 11); has 'WAIT for #4'
 out=$($L fail 4 hung); has 'Review pull request #11 for #1'; has 'with gpt'; has 'Fix (attempt 2 of 3: hung) #4'; has 'with gemini'
 $L review 1 gpt r1 > /dev/null
 # Merging needs the loop branch, the reviewed commit and finished, passing checks.
-ok='[{"conclusion":"SUCCESS"}]'
+ok='[{"name":"verify (fast)","conclusion":"SUCCESS"}]'
 pr main "$ok"; no $L merge 1 abcdef1; has 'targets main'
 pr loop/v1-core "$ok"; no $L merge 1 9999999; has 'Review the latest commit'
 pr loop/v1-core '[]'; no $L merge 1 abcdef1; has 'No checks'
 pr loop/v1-core '[{"conclusion":"SUCCESS"},{"status":"IN_PROGRESS","conclusion":""}]'; no $L merge 1 abcdef1; has 'still running'
 pr loop/v1-core '[{"conclusion":"FAILURE"}]'; no $L merge 1 abcdef1; has 'check failed'
+pr loop/v1-core '[{"name":"CodeRabbit","conclusion":"SUCCESS"}]'; no $L merge 1 abcdef1; has 'verify check has not run'
 if grep -q '^pr merge' "$FAKE/log"; then exit 1; fi
 pr loop/v1-core "$ok"; out=$($L merge 1 abcdef1); grep -q '^pr merge 11 --squash --match-head-commit abcdef1234567890' "$FAKE/log"
 has '#4'; has 'Build #2'   # merged into the loop branch counts, though the issue is still open
@@ -85,6 +86,18 @@ out=$($L limit gemini 90); has 'WAIT for quota'
 hook
 $L limit gemini 0 > /dev/null; out=$($L limit gpt 0); has 'START'
 out=$($L limit lead 30); has 'WAIT for quota'; $L limit lead 0 > /dev/null
+# A worker that ends at its quota frees its slot, keeps its task and loses no attempt.
+$L build 4 gemini q1 > /dev/null; out=$($L limit gemini 60); hasnt '#4'; has 'Build #2'; has 'with gpt'
+$L build 2 gpt q2 > /dev/null; out=$($L limit gpt 60); has 'WAIT for quota'
+out=$($L limit gemini 0); has 'Resume, paused for quota: #4'; has 'with gemini'; hasnt '#2'
+$L build 4 gemini q3 > /dev/null; $L built 4 14 > /dev/null; $L limit gpt 0 > /dev/null
+$L review 4 gpt q4 > /dev/null; out=$($L limit gpt 60); has 'Review pull request #14'
+# A long limit hands the paused task to the other model.
+$L limit gpt 1000 > /dev/null; $L review 4 gemini q5 > /dev/null; out=$($L fail 4 findings); has 'Resume, paused for quota: #2'; has 'with gemini'
+python3 - <<'PY'
+import json; p="../main/.git/agent-loop.json"; s=json.load(open(p))
+s["limits"] = {}; s["tasks"]["4"].update(state="failed", failures=1); s["tasks"].pop("2"); json.dump(s, open(p, "w"))
+PY
 # Three failures park a task for the owner.
 $L build 4 gemini t5 > /dev/null; $L fail 4 again > /dev/null; $L build 4 gemini t6 > /dev/null; $L fail 4 still > /dev/null
 grep -q '^issue edit 4 --add-label needs-owner' "$FAKE/log"
@@ -95,4 +108,23 @@ grep -q '"gpt"' ../main/.git/agent-loop.json
 $L stop > /dev/null; out=$($L check); has 'Delete its scheduled check'; hook
 # Starting again resumes: merged work stays done and parked tasks get new attempts.
 $L start > /dev/null; out=$($L next); hasnt '#1'; has 'attempt 1 of 3'
+# A task that waits for the owner doesn't reserve its files.
+sed -i 's/"n":4,"files":"d.py"/"n":4,"files":"d.py","labels":["needs-owner"]/; s/"n":5,"files":"e.py","labels":\["needs-owner"\]/"n":5,"files":"d.py"/' "$FAKE/issues"
+python3 - <<'PY'
+import json; p="../main/.git/agent-loop.json"; s=json.load(open(p))
+for n in ("2", "3"): s["tasks"][n]["state"] = "done"
+json.dump(s, open(p, "w"))
+PY
+out=$($L next); has 'Build #5'; hasnt '#4'
+# A stop that arrives during a slow command waits for it and is not undone.
+printf '#!/bin/sh\nsleep 2\nexec "%s/gh.real" "$@"\n' "$FAKE" > "$FAKE/slow"; mv "$FAKE/gh" "$FAKE/gh.real"; mv "$FAKE/slow" "$FAKE/gh"; chmod +x "$FAKE/gh"
+$L limit gpt 5 > /dev/null & sleep 0.7; $L stop > /dev/null; wait
+mv "$FAKE/gh.real" "$FAKE/gh"; out=$($L next); has 'No loop is running'
+# After the final merge GitHub deletes the branch: start over from the default branch.
+git push -q --no-verify origin :loop/v1-core
+git -C "$box/main" commit -q --no-verify --allow-empty -m squashed; git -C "$box/main" push -q --no-verify origin main
+$L start > /dev/null; out=$($L next); has 'Build #1'
+[[ $(git rev-parse HEAD) == $(git -C "$box/main" rev-parse HEAD) ]]
+git ls-remote --exit-code origin refs/heads/loop/v1-core > /dev/null
+git branch --list 'loop/v1-core-old-*' | grep -q old
 echo "loop OK"

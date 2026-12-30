@@ -26,6 +26,8 @@ Run `.agents/bin/loop next` and do what it prints. It repeats that after every o
 - **START Review.** Send the reviewer brief the same way, always in a new thread, then `loop review N WORKER THREAD`.
 - **Reviewer finished.** PASS: `loop merge N COMMIT` with the commit it reviewed. If checks are still running, wait for them with `watch_pull_request`. Findings: put them on the pull request, then `loop fail N REASON`.
 - **START Fix.** Send the findings to the builder's thread with `t3_thread_send`. If another model has to do it, start it with the builder brief, the branch and the findings. Then `loop build` again.
+- **A worker ended at its quota.** `loop limit WORKER MINUTES` until the reset. Its task pauses and no attempt is lost. Cancel a reviewer that stopped this way: a new one takes over.
+- **START Resume.** Ask the builder's thread to continue with `t3_thread_send`, then `loop build` again.
 - **WAIT.** End your turn. Finished workers and the check wake you. Never poll or sleep.
 - **FINISH.** See below.
 
