@@ -72,7 +72,7 @@ def save(state):
 
 
 def plan(state, tasks, settings, now, overlap):
-    """What can start now. tasks: {number: {"blockers", "files", "owner", "title"}} for open issues.
+    """What can start now. tasks: {number: {"blockers", "files", "owner", "claimed", "title"}} for open issues.
 
     Returns {"start": [(kind, number, worker)], "wait": seconds or None, "active": [...], "left": [...]}.
     """
@@ -95,6 +95,9 @@ def plan(state, tasks, settings, now, overlap):
     # One that waits for the owner doesn't, or it would hold up tasks that are free.
     held = [tasks[n]["files"] or [] for n in jobs if n in tasks and jobs[n]["state"] not in {"done", "parked"}
             and (n in active or not tasks[n]["owner"])]
+    # A session outside the loop works on these: leave the task and its files to it.
+    claimed = {n for n in left if n not in jobs and tasks[n]["claimed"]}
+    held += [tasks[n]["files"] or [] for n in claimed]
     resting = False
 
     def take(kind, number, worker):
@@ -124,7 +127,7 @@ def plan(state, tasks, settings, now, overlap):
         if room <= 0 or not idle:
             break
         files = tasks[number]["files"] or []
-        if number in jobs or any(b not in done for b in tasks[number]["blockers"]) or any(overlap(files, h) for h in held):
+        if number in jobs or number in claimed or any(b not in done for b in tasks[number]["blockers"]) or any(overlap(files, h) for h in held):
             continue
         take("build", number, min(idle, key=lambda name: built[name]))
         held.append(files)
@@ -136,6 +139,7 @@ def plan(state, tasks, settings, now, overlap):
 def open_tasks(state, module):
     issues, tasks = module.milestone_tasks(state["milestone"])
     return {n: {"blockers": t["blockers"], "files": t["files"], "owner": "needs-owner" in issues[n]["names"],
+                "claimed": "in-progress" in issues[n]["names"],
                 "title": issues[n]["title"]} for n, t in tasks.items()}
 
 
@@ -146,7 +150,9 @@ def describe(state, tasks, result, settings):
         job = state["tasks"].get(str(n), {})
         what = {"build": "Build", "resume": "Resume, paused for quota:", "review": f"Review pull request #{job.get('pr')} for",
                 "fix": f"Fix (attempt {job.get('failures', 0) + 1} of {settings['attempts']}: {job.get('reason')})"}[kind]
-        lines.append(f"START {what} #{n} {tasks[n]['title']} with {worker} ({model})")
+        swapped = kind in {"resume", "fix"} and job.get("builder") not in {None, worker}
+        instead = f", instead of {job['builder']}" if swapped else ""
+        lines.append(f"START {what} #{n} {tasks[n]['title']} with {worker} ({model}){instead}")
     if result["start"]:
         return lines
     if result["active"]:
@@ -155,8 +161,11 @@ def describe(state, tasks, result, settings):
         return [f"WAIT for quota, about {int(result['wait'] // 60) + 1} minutes. End your turn: the scheduled check continues."]
     waiting = [n for n in tasks if state["tasks"].get(str(n), {}).get("state") != "done"]
     if waiting:
+        claimed = [f"#{n}" for n in waiting if tasks[n]["claimed"] and str(n) not in state["tasks"]]
         return ["FINISH: everything left needs the owner or waits for something that does: "
-                + ", ".join(f"#{n}" for n in waiting)]
+                + ", ".join(f"#{n}" for n in waiting)
+                + (f". Claimed outside the loop: {', '.join(claimed)}. If no session works on one, remove its in-progress label."
+                   if claimed else "")]
     return ["FINISH: every task is merged into the loop branch"]
 
 
@@ -223,7 +232,7 @@ def start(cfg, title):
     for job in kept.values():  # their threads belonged to the loop that ended
         if job["state"] in ACTIVE:
             pause(job)
-        elif job["state"] == "parked":  # skipped as long as the issue still has the needs-owner label
+        elif job["state"] == "parked" and not job.get("untold"):  # skipped as long as the issue still has the needs-owner label
             job.update(state="failed", failures=0)
     save({"active": True, "milestone": title, "branch": branch, "lead": str(ROOT), "tasks": kept, "limits": {}, "nudges": {}})
     minutes = loop_settings(cfg)["check_minutes"]
@@ -255,10 +264,23 @@ def merge(state, n, job, commit):
     job.update(state="done")
 
 
-def park(job, n, reason):
-    job.update(state="parked", reason=reason)
-    gh("issue", "edit", str(n), "--add-label", "needs-owner", "--remove-label", "in-progress")
-    gh("issue", "comment", str(n), "--body", f"Parked by the build loop: {reason}")
+def park(job, reason):
+    job.update(state="parked", reason=reason, untold=True)
+
+
+def tell(state):
+    """Put parked tasks on GitHub. The state is saved first, so what fails here is tried again by the next command."""
+    for n, job in state["tasks"].items():
+        if not job.get("untold"):
+            continue
+        try:
+            gh("issue", "edit", n, "--add-label", "needs-owner", "--remove-label", "in-progress")
+            gh("issue", "comment", n, "--body", f"Parked by the build loop: {job['reason']}")
+        except SystemExit:
+            print(f"note: #{n} is parked, but GitHub doesn't show it yet. The next loop command tries again.")
+            continue
+        del job["untold"]
+        save(state)
 
 
 def stop_reason(cfg):
@@ -334,7 +356,9 @@ def main(argv):
                     f"{settings['max_active']} at once. Cancel the worker you just started.")
             job.update(state="building" if cmd == "build" else "reviewing", worker=args[1], thread=args[2], since=now)
             if cmd == "build":
-                job.update(builder=args[1], path=args[3] if len(args) > 3 else job.get("path"))
+                # Another builder has its own worktree, so the old path says nothing about it.
+                known = job.get("path") if job.get("builder") == args[1] else None
+                job.update(builder=args[1], path=args[3] if len(args) > 3 else known)
         elif cmd == "built":
             if not args[1].lstrip("#").isdigit():
                 die(f"Not a pull request number: {args[1]}")
@@ -342,17 +366,18 @@ def main(argv):
         elif cmd == "merge":
             merge(state, n, job, args[1])
         elif cmd == "park":
-            park(job, n, " ".join(args[1:]))
+            park(job, " ".join(args[1:]))
         else:
             job.update(state="failed", failures=job["failures"] + 1, reason=" ".join(args[1:]))
             if job["failures"] >= settings["attempts"]:
-                park(job, n, f"failed {job['failures']} times, last: {job['reason']}")
+                park(job, f"failed {job['failures']} times, last: {job['reason']}")
         state["tasks"][n] = job
     elif cmd not in {"next", "check"} or args:
         die(__doc__)
     if cmd == "check":
         print("\n".join(health(state, settings, now)) or "No worker is running.")
     save(state)  # before GitHub is asked, so an outage can't lose what was just recorded
+    tell(state)
     if state["lead"] == str(ROOT):
         git("fetch", "--quiet", "origin", state["branch"], check=False, cwd=ROOT)
         if git("merge", "--quiet", "--ff-only", f"origin/{state['branch']}", check=False, cwd=ROOT) is None:

@@ -15,6 +15,7 @@ from pathlib import Path
 fake, args = Path(os.environ["FAKE"]), sys.argv[1:]
 with (fake / "log").open("a") as log: log.write(" ".join(args) + "\n")
 if (fake / "down").exists(): sys.exit("offline")
+if (fake / "mute").exists() and args[:2] == ["issue", "comment"]: sys.exit("offline")
 if args[:2] == ["api", "graphql"]:
     for i in json.loads((fake / "issues").read_text()):
         print(json.dumps({"number": i["n"], "title": f"Task {i['n']}", "url": "u", "body": f"### Main files\n\n{i['files']}\n",
@@ -48,6 +49,10 @@ git ls-remote --exit-code origin refs/heads/loop/v1-core > /dev/null
 no $L start; has 'already runs'
 # One job per model; 3 shares a file with 1, 2 waits for 1, 5 is the owner's.
 out=$($L next); has 'Build #1'; has 'Build #4'; hasnt '#2'; hasnt '#3'; hasnt '#5'
+# A task claimed outside the loop is left alone, and so are its files.
+cp "$FAKE/issues" "$FAKE/issues.kept"; sed -i 's/"n":1,"files":"a.py"/"n":1,"files":"a.py","labels":["in-progress"]/' "$FAKE/issues"
+out=$($L next); has 'Build #4'; hasnt '#1'; hasnt '#3'
+mv "$FAKE/issues.kept" "$FAKE/issues"
 # The stop hook holds the lead, three times for the same state, and never another worktree.
 for _ in 1 2 3; do code=0; out=$(hook) || code=$?; [[ $code == 2 ]]; has 'Build #1'; done
 hook
@@ -93,13 +98,25 @@ out=$($L limit gemini 0); has 'Resume, paused for quota: #4'; has 'with gemini';
 $L build 4 gemini q3 > /dev/null; $L built 4 14 > /dev/null; $L limit gpt 0 > /dev/null
 $L review 4 gpt q4 > /dev/null; out=$($L limit gpt 60); has 'Review pull request #14'
 # A long limit hands the paused task to the other model.
-$L limit gpt 1000 > /dev/null; $L review 4 gemini q5 > /dev/null; out=$($L fail 4 findings); has 'Resume, paused for quota: #2'; has 'with gemini'
+$L limit gpt 1000 > /dev/null; $L review 4 gemini q5 > /dev/null; out=$($L fail 4 findings); has 'Resume, paused for quota: #2'; has 'with gemini'; has 'instead of gpt'
+# The new builder doesn't inherit the old one's worktree.
+python3 - <<'PY'
+import json; p="../main/.git/agent-loop.json"; s=json.load(open(p))
+s["tasks"]["2"].update(state="paused", builder="gpt", path="/old"); json.dump(s, open(p, "w"))
+PY
+$L build 2 gemini q7 > /dev/null
+python3 -c 'import json; j=json.load(open("../main/.git/agent-loop.json"))["tasks"]["2"]; assert j["builder"]=="gemini" and j["path"] is None, j'
 python3 - <<'PY'
 import json; p="../main/.git/agent-loop.json"; s=json.load(open(p))
 s["limits"] = {}; s["tasks"]["4"].update(state="failed", failures=1); s["tasks"].pop("2"); json.dump(s, open(p, "w"))
 PY
 # Three failures park a task for the owner.
-$L build 4 gemini t5 > /dev/null; $L fail 4 again > /dev/null; $L build 4 gemini t6 > /dev/null; $L fail 4 still > /dev/null
+$L build 4 gemini t5 > /dev/null; $L fail 4 again > /dev/null; $L build 4 gemini t6 > /dev/null
+# A comment that fails loses neither the parking nor the count, and the next command sends it.
+touch "$FAKE/mute"; out=$($L fail 4 still 2>&1); has 'note: #4 is parked'
+python3 -c 'import json; j=json.load(open("../main/.git/agent-loop.json"))["tasks"]["4"]; assert j["state"]=="parked" and j["failures"]==3, j'
+rm "$FAKE/mute"; : > "$FAKE/log"; out=$($L next); hasnt 'note:'; grep -q '^issue comment 4 --body Parked' "$FAKE/log"
+$L next > /dev/null; [[ $(grep -c '^issue comment 4' "$FAKE/log") == 1 ]]
 grep -q '^issue edit 4 --add-label needs-owner' "$FAKE/log"
 $L park 2 'copy missing' > /dev/null; out=$($L park 3 'copy missing'); has 'FINISH: everything left needs the owner'
 # GitHub being offline never traps the lead or loses what was recorded.
