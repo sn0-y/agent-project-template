@@ -31,7 +31,7 @@ There is no limit on questions. Ask each time you are unsure and the answer chan
 ## Draft in one pass
 
 1. In a linked worktree, change the spec first: new or changed EARS criteria with FR/NFR IDs, and Out of scope. Update `docs/design.md` where it changes. Run the clarify pass on your own draft.
-2. Write the tasks by the rules in the Plan part of {{slug}}-define: a day or less, verb, requirement IDs, criteria, main files, boundaries, blockers, and a gate task last. Don't create a milestone or issues yet.
+2. Write the tasks by the rules in the Plan part of {{slug}}-define: a day or less, verb, requirement IDs, criteria, main files, boundaries, blockers, and a live check and a gate task last. If the work replaces something or depends on how much it is used, fill in those tables from docs/requirements.md too, in the project's spec (Lite: README.md). Each keep, change or drop the owner hasn't decided goes on the page as a question. Don't create a milestone or issues yet.
 3. Open a pull request with the spec and design changes, labelled needs-owner. Its description is the page below. Put the full tasks in one comment on it. Take it through {{slug}}-review while the owner reads.
 
 **The page.** Nothing else goes in the description. Plain words, short enough to read on a phone:
@@ -41,12 +41,12 @@ There is no limit on questions. Ask each time you are unsure and the answer chan
 3. **Assumptions:** riskiest first, each with its reason. Mark those that are hard to undo.
 4. **Left out.**
 5. **Tasks:** one line each, in waves, with what the owner must supply.
-6. **Reply:** "go" accepts the suggestions, merges this pull request, and creates the milestone and issues. "go and loop" also starts the build loop.
+6. **Reply:** "go" accepts the suggestions, except for keep, change or drop, which each need an answer. It also merges this pull request and creates the milestone and issues. "go and loop" also starts the build loop.
 
 ## After the reply
 
 - **Changes or answers:** update the spec, tasks and page together, and say in one line what moved. Ask again only about something the answer newly made unclear. An answer without a go is not a go.
-- **Go:** record the answers and accepted suggestions in the clarify log. Merge once checks and review are done: the go is the owner's word for this pull request only. If the review changes what gets built, show the owner that change first.
+- **Go:** it doesn't decide a keep, change or drop the owner gave no answer to; ask for those and wait. Then record the answers and accepted suggestions in the clarify log. Merge once checks and review are done: the go is the owner's word for this pull request only. If the review changes what gets built, show the owner that change first.
 - **Then create** the milestone (appetite and due date only if the owner gave them), its epic, and the tasks as sub-issues with labels and native blocked-by links. If another milestone is open, leave the Build gate on that one and say this one is queued; otherwise record the new one there with phase Build.
 - **Check** with `.agents/bin/waves "MILESTONE"`: every task is listed with main files, none is stuck, and the order matches the page. Fix what doesn't.
 - **"go and loop":** start {{slug}}-loop if this milestone is the open one on the Build gate. Otherwise reply with the milestone link and stop.

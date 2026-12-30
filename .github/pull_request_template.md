@@ -21,4 +21,4 @@ Scope cuts, blocked checks and rollback:
 
 ## Review
 
-Link the review. Record each finding as fixed, explained or deferred to a `finding` issue. The owner merges.
+Link the review, or the owner's comment that waives it. Record each finding as fixed, explained or deferred to a `finding` issue. The owner merges.

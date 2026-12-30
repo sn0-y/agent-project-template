@@ -36,6 +36,7 @@ A change is rarely in one place. Go through this list before each commit and put
 - [ ] **Access.** Every read and write checks permission. Another tenant, a removed grant and a signed-out caller get nothing private.
 {{#ui}}- [ ] **Screens.** For any visible change, `{{slug}}-ui-check` is done.
 {{/ui}}- [ ] **Other users of the code.** You searched for everything that uses what you changed.
+- [ ] **Settings.** A new required setting is blank in the example file, and the program refuses to start without a real value.
 - [ ] **Criteria.** Every issue criterion has a test or recorded observation.
 
 Repeat the checklist during integration, especially contract and access checks.
