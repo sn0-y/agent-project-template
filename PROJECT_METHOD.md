@@ -250,7 +250,7 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 
 **Parallel sessions.** Start a wave only when the one before it has merged. Keep to `workspace.max_sessions` sessions on one machine (3 by default). Checks marked `exclusive`, such as browser suites, run one at a time across worktrees: running them side by side causes timeouts that look like failures.
 
-**Delegation.** Only for many independent tasks where parallelism helps, and only with the same provider, except in an [unattended loop](#unattended-loop). Each child gets its own worktree, issue, criteria, boundaries and usage budget, and leaves uncommitted edits. The parent reviews, verifies and commits. A loop's builder commits and opens its own pull request, so a crash loses nothing.
+**Delegation.** Only for many independent tasks where parallelism helps, and only with the same provider. An [unattended loop](#unattended-loop) works differently: its workers are separate agents in their own threads, not children. Each child gets its own worktree, issue, criteria, boundaries and usage budget, and leaves uncommitted edits. The parent reviews, verifies and commits. A loop's builder commits and opens its own pull request, so a crash loses nothing.
 
 ## Safety
 

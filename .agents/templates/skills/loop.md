@@ -9,7 +9,11 @@ You are the lead. You pick, brief, check and merge into the loop branch; you don
 
 **Pool.** {{loop_pool}}. One job per model and at most {{loop_active}} workers at once, reviewers included. Never add others.
 
-**Workers are separate agents, not subagents.** Start each one with `t3_thread_launch` as its own top-level thread, whatever its model, and let it report back to you. Never use `delegate_task` or native subagents for one: some providers' terms, Gemini's among them, don't allow another model to run theirs as a subagent. Give it a clear `title`, the pool's model, `notifyOnCompletion: true` and `workspaceStrategy` `{"type":"worktree","baseRef":"origin/LOOP_BRANCH","startFromOrigin":true}`. A model on another machine also needs that machine's `environmentId` and `projectId`. Its last message is the report; if no wake-up arrives, the check finds it.
+**Workers are separate agents, not subagents.** Start each one with `t3_thread_launch` as its own top-level thread, whatever its model, and let it report back to you. Never use `delegate_task` or native subagents for one: some providers' terms, Gemini's among them, don't allow another model to run theirs as a subagent. Give it a clear `title`, the pool's model, `notifyOnCompletion: true` and `workspaceStrategy` `{"type":"worktree","baseRef":"origin/LOOP_BRANCH","startFromOrigin":true}`. Its last message is the report; if no wake-up arrives, the check finds it.
+
+**A follow-up has no wake-up of its own.** End every `t3_thread_send` to a worker with your own thread's id and: "When you are done, tell that thread in one line with `t3_thread_send`." At each check, also read the threads you sent one to.
+
+**A worker on another machine.** Every thread call needs that machine's `environmentId`, and a launch its `projectId` too. Record the thread as `ENVIRONMENT_ID/THREAD_ID` in loop commands, so that you find both again. It can't read this machine's folders. If its quota command doesn't work here, put the limit in the brief without a reading, and have the worker read its quota first and report it.
 
 ## Start
 
@@ -23,14 +27,14 @@ You are the lead. You pick, brief, check and merge into the loop branch; you don
 
 Run `.agents/bin/loop next` and do what it prints. It repeats that after every other loop command.
 
-- **START Build.** Read the worker's quota with {{slug}}-usage. At the limit, run `loop limit WORKER MINUTES` until its reset. Otherwise claim the issue, launch its thread with the builder brief, then run `loop build N WORKER THREAD PATH`. Leave out PATH if you don't know it.
+- **START Build.** Read the worker's quota with {{slug}}-usage, or see above if it runs on another machine. At the limit, run `loop limit WORKER MINUTES` until its reset. Otherwise claim the issue, launch its thread with the builder brief, then run `loop build N WORKER THREAD PATH`. Leave out PATH if you don't know it.
 - **Builder finished.** Check that the pull request exists and targets the loop branch, then `loop built N PR`.
 - **START Review.** Launch a new thread with the reviewer brief, never one that was used before, then `loop review N WORKER THREAD`.
 - **Reviewer finished.** Put its verdict, model, commit and every finding in a pull request comment, so the review leaves a record. PASS: `loop merge N COMMIT` with the commit it reviewed. If checks are still running, wait for them with `watch_pull_request`. Findings: `loop fail N REASON`.
 - **START Fix.** Send the findings to the builder's thread with `t3_thread_send`. Then `loop build` again. With `instead of`, another model does it: hand over as in START Resume and add the findings.
-- **A worker ended at its quota.** `loop limit WORKER MINUTES` until the reset. Its task pauses and no attempt is lost. Interrupt a reviewer that stopped this way with `t3_thread_interrupt`: a new one takes over.
+- **A worker ended at its quota.** `loop limit WORKER MINUTES` until the reset. Its task pauses and no attempt is lost. Interrupt a reviewer that stopped this way with `t3_thread_interrupt` (`stop: true`): a new one takes over.
 - **START Resume, without `instead of`.** Ask the builder's thread to continue with `t3_thread_send`, then `loop build` again.
-- **START Resume, with `instead of`.** Another model takes over, so don't message the old builder. Stop it with `t3_thread_interrupt` (`stop: true`), or it could wake up and carry on too. Launch the named worker with the builder brief, the branch and the progress so far. Give it the old worktree's path to copy unpushed work from, but leave that worktree as it is. If you don't know the path, look for it in the old thread with `t3_thread_read`, then for the worktree and its local branch in `git worktree list`; only if neither shows it, the new worker goes by the pushed branch, if there is one. Then run `loop build N WORKER THREAD PATH` once, with the new thread and path. Leave out PATH if you don't know it.
+- **START Resume, with `instead of`.** Another model takes over, so don't message the old builder. Stop it with `t3_thread_interrupt` (`stop: true`), or it could wake up and carry on too. Launch the named worker with the builder brief, the branch and the progress so far. Give it the old worktree's path to copy unpushed work from, but leave that worktree as it is. If the two run on different machines, only what was pushed can be handed over. If you don't know the path, look for it in the old thread with `t3_thread_read`, then for the worktree and its local branch in `git worktree list`; only if neither shows it, the new worker goes by the pushed branch, if there is one. Then run `loop build N WORKER THREAD PATH` once, with the new thread and path. Leave out PATH if you don't know it.
 - **WAIT.** End your turn. Finished workers and the check wake you. Never poll or sleep.
 - **FINISH.** See below.
 
@@ -38,7 +42,7 @@ Never ask the owner in the middle. If the spec doesn't answer something, use a p
 
 ## The check, every {{loop_minutes}} minutes
 
-Run `.agents/bin/loop check`. For each line that says LOOK, read that thread once with `t3_thread_read` and decide: working, waiting, out of quota, or stuck. A worker that finished without waking you: act on its last message. Stop a stuck one with `t3_thread_interrupt` before `loop fail`. Keep this short: no report when all is well.
+Run `.agents/bin/loop check`. For each line that says LOOK, read that thread once with `t3_thread_read` and decide: working, waiting, out of quota, or stuck. A worker that finished without waking you: act on its last message. Stop a stuck one with `t3_thread_interrupt` (`stop: true`) before `loop fail`. Keep this short: no report when all is well.
 
 ## Briefs
 
@@ -54,6 +58,6 @@ Put the issue text, criteria, main files and boundaries in every brief, with the
 2. Open one pull request from the loop branch to {{default_branch}}, with `Closes #N` for each merged task whose criteria all have evidence, `Part of #N` for the others, and a list of parked tasks. Follow {{slug}}-review for the review bot. The owner merges it, never you.
 3. Run `.agents/bin/loop stop`, delete the scheduled check, and leave a {{slug}}-handoff comment: merged, parked and why, and what the owner has to do.
 
-If the owner tells you to stop earlier, interrupt the workers and do step 3 only. `loop start` on the same milestone resumes.
+If the owner tells you to stop earlier, interrupt the workers the same way and do step 3 only. `loop start` on the same milestone resumes.
 
 {{keep}}

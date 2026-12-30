@@ -80,7 +80,7 @@ out=$($L check); has 'LOOK #1'; has 'LOOK #4'
 echo work > a.py; out=$($L check); has 'ok #1'; has 'LOOK #4'; rm a.py
 # The other model reviews, as soon as it is free.
 out=$($L built 1 11); has 'WAIT for #4'
-out=$($L fail 4 hung); has 'Review pull request #11 for #1'; has 'with gpt'; has 'Fix (attempt 2 of 3: hung) #4'; has 'with gemini'
+out=$($L fail 4 hung); has 'Review pull request #11 for #1'; has 'with gpt'; has 'Fix (attempt 2 of 3: hung) #4'; has 'with gemini'; has "builder's thread t4"
 $L review 1 gpt r1 > /dev/null
 # Merging needs the loop branch, the reviewed commit and finished, passing checks.
 ok='[{"name":"verify (fast)","conclusion":"SUCCESS"}]'
@@ -122,7 +122,7 @@ out=$($L limit gemini 0); has 'Resume, paused for quota: #4'; has 'with gemini';
 $L build 4 gemini q3 > /dev/null; $L built 4 14 > /dev/null; $L limit gpt 0 > /dev/null
 $L review 4 gpt q4 > /dev/null; out=$($L limit gpt 60); has 'Review pull request #14'
 # A long limit hands the paused task to the other model.
-$L limit gpt 1000 > /dev/null; $L review 4 gemini q5 > /dev/null; out=$($L fail 4 findings); has 'Resume, paused for quota: #2'; has 'with gemini'; has 'instead of gpt'
+$L limit gpt 1000 > /dev/null; $L review 4 gemini q5 > /dev/null; out=$($L fail 4 findings); has 'Resume, paused for quota: #2'; has 'with gemini'; has "instead of gpt, builder's thread q2"
 # The new builder doesn't inherit the old one's worktree.
 python3 - <<'PY'
 import json; p="../main/.git/agent-loop.json"; s=json.load(open(p))
