@@ -155,7 +155,12 @@ touch "$FAKE/deaf"
 git push -q --no-verify origin :loop/v1-core
 git -C "$box/main" commit -q --no-verify --allow-empty -m squashed; git -C "$box/main" push -q --no-verify origin main
 out=$($L start 2>&1); has 'note: #1 is parked'; out=$($L next 2>&1); hasnt 'Build #1'
-rm "$FAKE/deaf"; : > "$FAKE/log"; out=$($L next); has 'Build #1'; grep -q '^issue comment 1 --body Parked' "$FAKE/log"
+rm "$FAKE/deaf"; : > "$FAKE/log"; $L next > /dev/null
+grep -q '^issue edit 1 --add-label needs-owner' "$FAKE/log"; grep -q '^issue comment 1 --body Parked' "$FAKE/log"
+# From here on the label on GitHub decides: the task waits until the owner removes it.
+cp "$FAKE/issues" "$FAKE/issues.kept"; sed -i 's/"n":1,"files":"a.py"/"n":1,"files":"a.py","labels":["needs-owner"]/' "$FAKE/issues"
+grep -q '"n":1,"files":"a.py","labels":\["needs-owner"\]' "$FAKE/issues"; out=$($L next); hasnt 'Build #1'
+mv "$FAKE/issues.kept" "$FAKE/issues"; out=$($L next); has 'Build #1'
 [[ $(git rev-parse HEAD) == $(git -C "$box/main" rev-parse HEAD) ]]
 git ls-remote --exit-code origin refs/heads/loop/v1-core > /dev/null
 git branch --list 'loop/v1-core-old-*' | grep -q old
