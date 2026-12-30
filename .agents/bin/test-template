@@ -17,7 +17,7 @@ for bot in "" "--review-bot="; do
 done
 python3 .agents/bin/project init --yes --name "Demo App" --stack "$stack" --ui --ui-paths web/ --compose "" --review-bot "coderabbitai[bot]" --no-github
 [[ ! -e .github/workflows/template.yml && ! -e .agents/bin/test-template && ! -e .agents/bin/test-sweep && ! -e .agents/bin/test-audits && ! -e .agents/bin/test-loop ]]
-for skill in usage define task verify ui-check review handoff release audit loop; do
+for skill in usage define quick task verify ui-check review handoff release audit loop; do
   grep -q "^name: demo-app-$skill$" ".agents/skills/demo-app-$skill/SKILL.md"
 done
 ! grep -rn '{{' AGENTS.md README.md .agents/skills .github/workflows/verify.yml | grep -v '\${{'
@@ -45,6 +45,7 @@ assert waves.main_files("### Main files\n\nsrc/a/\n- b.ts\n\n### Boundaries\nc.t
 assert waves.main_files("**Main files:** `a.ts`, `b/`\n\n**Boundaries:** x") == ["a.ts", "b/"]
 assert waves.main_files("### Main files\n\nnone") == [] and waves.main_files("nothing") is None
 PY
+grep -q 'a new look or feel' .agents/skills/demo-app-quick/SKILL.md
 # Notes below the keep line survive a re-render; turning the UI off removes its skill.
 echo "Bun's toMatchObject ignores dates." >> .agents/skills/demo-app-verify/SKILL.md
 python3 - <<'PY'
@@ -54,6 +55,7 @@ python3 .agents/bin/project render
 grep -q "toMatchObject ignores dates" .agents/skills/demo-app-verify/SKILL.md
 [[ ! -e .agents/skills/demo-app-ui-check ]]
 ! grep -q 'ui-check' AGENTS.md
+grep -q 'a first user interface' .agents/skills/demo-app-quick/SKILL.md
 # CI runs on GitHub's machines unless the project names its own runner, and never on one for a public repository.
 workflow=.github/workflows/verify.yml
 grep -q 'runs-on: ubuntu-latest$' $workflow

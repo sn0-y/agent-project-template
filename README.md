@@ -26,7 +26,7 @@ that an agent shouldn't guess. Then it:
 
 - writes `.agents/project.json`, the one file that adapts the workflow to your stack
 - generates the skills in `.agents/skills/` (linked into `.claude/skills/`):
-  `<prefix>-usage`, `-define`, `-task`, `-verify`, `-review`, `-handoff`, `-release`, `-audit`, `-loop`,
+  `<prefix>-usage`, `-define`, `-quick`, `-task`, `-verify`, `-review`, `-handoff`, `-release`, `-audit`, `-loop`,
   and `-ui-check` if the project has a UI
 - generates `AGENTS.md` (with `CLAUDE.md` and `GEMINI.md` pointing at it), the hook config for
   Claude Code, Codex and Antigravity, and `.github/workflows/verify.yml`
@@ -54,6 +54,9 @@ Ask the agent to use `<prefix>-define` for Intake. Then take the phases one at a
 | Build | One pull request per task | Merge, wave by wave |
 
 If tasks appear before you have answered the questions, stop the session: that plan will be redone.
+
+Later milestones can be quicker. Say `Use <prefix>-quick:` and a few lines of scope. You get one page with questions,
+assumptions and tasks, and reply "go", or "go and loop" to start building.
 
 Non-interactive: `python3 .agents/bin/project init --yes --name "My Project" --stack python --no-ui --review-bot none`.
 

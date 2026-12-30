@@ -14,6 +14,7 @@ and the gates stay fixed; only the depth changes with project size.
 - [Roles](#roles)
 - [Tracks](#tracks)
 - [Phases](#phases)
+- [Quick milestone](#quick-milestone)
 - [The build loop](#the-build-loop)
 - [Unattended loop](#unattended-loop)
 - [Audits](#audits)
@@ -29,7 +30,7 @@ and the gates stay fixed; only the depth changes with project size.
 - **The spec is the source of truth.** Requirements are written before code. If code and spec disagree, the code gets fixed, or the spec is changed first on purpose.
 - **GitHub tracks everything, the repo defines everything.** Intake, plans, tasks, claims, decisions in progress, sign-offs, handoffs, releases and retros live on GitHub. What the product *is* (spec, design, accepted decisions, agent instructions) lives as markdown in the repo, so any tool reads it without extra access.
 - **Fixed time, variable scope.** A milestone has an appetite and a due date; when time runs out, scope is cut and the date never moves. The owner may choose no appetite at Intake. Then there are no dates, but the spec still names a cut order.
-- **One phase at a time.** A phase ends only when its gate is met, and the session stops there for the owner. Nothing from a later phase is written early: a plan built on unanswered questions gets redone.
+- **One phase at a time.** A phase ends only when its gate is met, and the session stops there for the owner. Nothing from a later phase is written early: a plan built on unanswered questions gets redone. The exception is a [quick milestone](#quick-milestone).
 - **Small, visible progress.** Tasks take a day or less and ship as reviewed pull requests.
 - **Evidence over claims.** A criterion is met when a test or a recorded observation shows it. Passing checks show the code holds together, not that a requirement is met.
 - **Agents propose, the owner decides.** Agents draft, implement, verify and review; approvals, merges, releases and anything live stay with the owner. The exceptions are a low-risk [audit](#audits) pull request and task pull requests into a [loop branch](#unattended-loop).
@@ -159,6 +160,16 @@ Keep it running and feed new work back through the spec.
 **Retro:** after each release, a `retro` issue: what worked, what didn't, counts of review findings, reopened issues, owner interventions and setup failures, elapsed time and usage per comparable task. Method changes agreed there are the only changes to this file.
 **Gate:** each change is in the spec before it is built; retro done.
 
+## Quick milestone
+
+For a follow-up milestone on a project that already has a merged spec and design. Define, Design and Plan are drafted
+in one pass and approved once, with the `-quick` skill.
+
+- **Not for** hard-to-reverse choices without an ADR, a new look or feel, or work that needs client sign-off. Those take the full phases.
+- **One page.** The spec pull request describes the result, questions, assumptions, what is left out and one line per task. The full tasks are in a comment on it.
+- **Questions have no limit.** Agents ask whenever they are unsure, to clarify and never to confirm. Each question has a suggested answer, and the draft is built on it.
+- **One go.** It accepts the suggestions and allows the agent to merge that pull request. Only then do the milestone and issues exist.
+
 ## The build loop
 
 1. **Pick.** Read the Build gate, epic, spec and the latest Handoff. `.agents/bin/status` lists ready tasks in the open milestone and `.agents/bin/waves` shows which can run side by side. Claim one: label `in-progress` and comment the branch and files you expect to touch.
@@ -227,7 +238,7 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 | Build | Implements one task at a time, writes tests from criteria, verifies, reviews | Reviews and merges PRs |
 | Release, Maintain | Drafts release notes and the retro, updates the spec first for changes | Tags, deploys, signs off, agrees method changes |
 
-**Skills.** `.agents/bin/project init` generates one skill per job, prefixed with the project's short name: `-usage`, `-define`, `-task`, `-verify`, `-ui-check` (projects with a UI), `-review`, `-handoff`, `-release`, `-audit`, `-loop`. They are short on purpose: each step is a sentence an agent can follow without interpretation. Lessons learned go below the keep line of the relevant skill, where re-rendering preserves them.
+**Skills.** `.agents/bin/project init` generates one skill per job, prefixed with the project's short name: `-usage`, `-define`, `-quick`, `-task`, `-verify`, `-ui-check` (projects with a UI), `-review`, `-handoff`, `-release`, `-audit`, `-loop`. They are short on purpose: each step is a sentence an agent can follow without interpretation. Lessons learned go below the keep line of the relevant skill, where re-rendering preserves them.
 
 **Session limits.**
 
