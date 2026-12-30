@@ -139,7 +139,7 @@ Decide how it works, and how it looks and feels, before planning the work.
 ### 3 · Plan
 Fit the work to the appetite, and order it so agents can work side by side.
 **Do:** the integrator creates one milestone per release (appetite in the description and due date set, unless there is none), an epic per increment and `task` sub-issues with requirement IDs, criteria, main files, boundaries and blocked-by links. Musts first; Shoulds and Coulds are what gets cut. Gate tasks (integration, acceptance) depend on everything they verify. Unscheduled ideas are `backlog` issues with no milestone. Record the open milestone in the Build gate.
-**Order:** the scaffold comes first and proves that both gates run real checks. Right after it, a live check task deploys to a test environment and shows one real screen in the real client. Each later increment gets one too, and the final gate task depends on all of them. A live check that needs the owner's accounts is a `needs-owner` task. Shared parts such as the layout, contracts and loaders come next, then the tasks that only use them. If a requirement needs two increments to pass, they belong in one milestone.
+**Order:** the scaffold comes first and proves that both gates run real checks. Right after it, a live check task deploys to a test environment and shows one real result where its users meet it: a screen, a chat reply, or the output of a command or API call. Each later increment gets one too, and the final gate task depends on all of them. A live check that needs the owner's accounts is a `needs-owner` task. Shared parts such as the layout, contracts and loaders come next, then the tasks that only use them. If a requirement needs two increments to pass, they belong in one milestone.
 **Owner inputs** (copy, files, accounts) are their own `needs-owner` tasks. They block the final gate task, never the build: agents use placeholders at the final paths, and the gate task checks that none are left.
 **Gate:** every task takes a day or less, starts with a verb, names its requirement IDs and main files and has criteria; the owner approves the table from `.agents/bin/waves`.
 
@@ -168,7 +168,7 @@ in one pass and approved once, with the `-quick` skill.
 - **Not for** hard-to-reverse choices without an ADR, a new look or feel, or work that needs client sign-off. Those take the full phases.
 - **One page.** The spec pull request describes the result, questions, assumptions, what is left out and one line per task. The full tasks are in a comment on it.
 - **Questions have no limit.** Agents ask whenever they are unsure, to clarify and never to confirm. Each question has a suggested answer, and the draft is built on it.
-- **One go.** It accepts the suggestions and allows the agent to merge that pull request. Only then do the milestone and issues exist.
+- **One go.** It accepts the suggestions, except keep, change or drop decisions about a replaced product, which each need an answer. It allows the agent to merge that pull request. Only then do the milestone and issues exist.
 
 ## The build loop
 
@@ -177,10 +177,10 @@ in one pass and approved once, with the `-quick` skill.
 3. **Build.** Map each criterion to evidence. Reproduce bugs before fixing. Test-first where it fits.
 4. **Verify.** `.agents/bin/workspace fast` before every commit (the pre-commit hook enforces it), plus the surface checklist in the verify skill. UI changes also get a real-browser check. Results are PASS, FAIL, BLOCKED or NOT RUN, never "should work".
 5. **Deliver.** Commit with `(#issue)`, push, open a PR to the default branch with the evidence table. `Closes #n` only when every criterion has evidence.
-6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; fix or explain each finding; defer only into linked `finding` issues. The PR links its review, or the owner's comment that waives it. A PR isn't handed over while either is still running.
-7. **Merge.** The owner reviews and merges. Permission to merge names the PRs it covers. An agent merges only when the owner says so for that PR, for its own [low-risk audit PR](#audits), or into a [loop branch](#unattended-loop), and only once checks and review are done. CI runs the integration gate on the default branch, because PRs that pass alone can fail together.
+6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; fix or explain each finding; defer only into linked `finding` issues. The PR links its review, or the owner's comment that waives it. A PR isn't handed over while either is still running, unless the owner waived its review.
+7. **Merge.** The owner reviews and merges. Permission to merge names the PRs it covers. An agent merges only when the owner says so for that PR, for its own [low-risk audit PR](#audits), or into a [loop branch](#unattended-loop), and only once checks and review are done or the review is waived. CI runs the integration gate on the default branch, because PRs that pass alone can fail together.
 8. **Clean up.** After the merge, run `.agents/bin/workspace sweep` from the main checkout. It removes merged worktrees with their test services and branches, and keeps anything unmerged or uncommitted. It then closes issues whose work has merged and epics whose sub-issues are all closed, and lists issues that may be done: check those against the code and close the finished ones. `workspace new` does the same first, so merges made on GitHub are caught too.
-9. **Pause.** Unfinished work gets a Handoff comment before the session ends. Anything not seen live becomes an issue that blocks the final gate task.
+9. **Pause.** Unfinished work gets a Handoff comment before the session ends. Anything not seen live becomes a `task` issue in the open milestone that blocks the final gate task.
 
 ## Unattended loop
 
