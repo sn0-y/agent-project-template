@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Git pre-push hook: the default branch only changes through pull requests.
+# Git pre-push hook: the default branch and loop branches only change through pull requests.
 main=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("default_branch","main"))' \
   "$(dirname "$0")/../project.json" 2>/dev/null || echo main)
 while read -r local_ref local_oid remote_ref remote_oid; do
   if [[ $remote_ref == "refs/heads/$main" ]]; then
     echo "Open a pull request to $main." >&2
+    exit 1
+  fi
+  # The build loop creates its branch once; an all-zero remote commit means it doesn't exist yet.
+  if [[ $remote_ref == refs/heads/loop/* && ! $remote_oid =~ ^0+$ ]]; then
+    echo "Open a pull request to ${remote_ref#refs/heads/}." >&2
     exit 1
   fi
 done

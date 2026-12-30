@@ -21,13 +21,13 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from agentlib import CONFIG, ROOT, die  # noqa: E402
+from agentlib import CONFIG, LOOP, ROOT, die, loop_settings  # noqa: E402
 
 TEMPLATES = ROOT / ".agents" / "templates"
 KEEP = "<!-- keep: project notes -->"
 GENERATED = "Generated from .agents/templates by .agents/bin/project render"
 TEMPLATE_ONLY = [".github/workflows/template.yml", ".agents/bin/test-template", ".agents/bin/test-sweep",
-                 ".agents/bin/test-audits"]
+                 ".agents/bin/test-audits", ".agents/bin/test-loop"]
 
 BASE_ENV = ["TERM", "HOME", "PATH", "CI", "LANG", "LC_ALL", "USER", "TMPDIR"]
 
@@ -201,7 +201,12 @@ def context(cfg):
     ui = cfg.get("ui", {})
     usage = cfg.get("usage", {})
     runner = runner_label(cfg)
+    loop = loop_settings(cfg)
     return {
+        "loop_active": loop["max_active"], "loop_minutes": loop["check_minutes"], "loop_ms": loop["check_minutes"] * 60000,
+        "loop_attempts": loop["attempts"],
+        "loop_pool": "; ".join(f"{w['name']} is {' or, if that is missing, '.join(w['models'])} (quota: {w['usage']})"
+                               for w in loop["workers"]),
         "name": cfg["name"], "slug": cfg["slug"],
         "repo": cfg.get("repo") or "this repository",
         "default_branch": cfg.get("default_branch", "main"),
@@ -489,6 +494,7 @@ def init(args):
         "review": review_settings(bot, branch),
         "usage": {"command": preset.get("usage", "npx -y cclimits@latest --cached"), "limit": 80},
         "audits": {"merge": True},
+        "loop": LOOP,
     }
     save(cfg)
     render(cfg)

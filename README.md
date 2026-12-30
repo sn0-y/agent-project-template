@@ -26,7 +26,7 @@ that an agent shouldn't guess. Then it:
 
 - writes `.agents/project.json`, the one file that adapts the workflow to your stack
 - generates the skills in `.agents/skills/` (linked into `.claude/skills/`):
-  `<prefix>-usage`, `-define`, `-task`, `-verify`, `-review`, `-handoff`, `-release`,
+  `<prefix>-usage`, `-define`, `-task`, `-verify`, `-review`, `-handoff`, `-release`, `-audit`, `-loop`,
   and `-ui-check` if the project has a UI
 - generates `AGENTS.md` (with `CLAUDE.md` and `GEMINI.md` pointing at it), the hook config for
   Claude Code, Codex and Antigravity, and `.github/workflows/verify.yml`
@@ -72,7 +72,8 @@ docs-only commits work from day one. Change anything in `.agents/project.json` a
 3. The agent implements against the issue's EARS criteria, then `<prefix>-verify` runs the task gate through a credential-free wrapper and walks a checklist of every surface the change can reach.
 4. `<prefix>-review` opens a PR with an evidence table, waits for CI and the review bot, resolves every finding. The owner merges. The next `workspace new` removes the merged worktree, its test services and its branches, and closes the finished issues.
 5. When a milestone closes, `.agents/bin/audits` picks one cleanup that is due, such as slow CI, flaky tests or stale issues, and `<prefix>-audit` runs it. The agent may merge its own low-risk fixes; [turn that off](.agents/README.md#agentsprojectjson) if you want.
-6. Unfinished work ends with a `<prefix>-handoff` comment so the next session never starts cold.
+6. To work through a milestone overnight, `<prefix>-loop` lets Claude lead a pool of two other models in T3 Code. You review one pull request at the end ([setup](.agents/README.md#unattended-loop)).
+7. Unfinished work ends with a `<prefix>-handoff` comment so the next session never starts cold.
 
 ## Requirements
 

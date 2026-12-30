@@ -16,8 +16,8 @@ for bot in "" "--review-bot="; do
   [[ ! -e .agents/project.json ]]
 done
 python3 .agents/bin/project init --yes --name "Demo App" --stack "$stack" --ui --ui-paths web/ --compose "" --review-bot "coderabbitai[bot]" --no-github
-[[ ! -e .github/workflows/template.yml && ! -e .agents/bin/test-template && ! -e .agents/bin/test-sweep && ! -e .agents/bin/test-audits ]]
-for skill in usage define task verify ui-check review handoff release audit; do
+[[ ! -e .github/workflows/template.yml && ! -e .agents/bin/test-template && ! -e .agents/bin/test-sweep && ! -e .agents/bin/test-audits && ! -e .agents/bin/test-loop ]]
+for skill in usage define task verify ui-check review handoff release audit loop; do
   grep -q "^name: demo-app-$skill$" ".agents/skills/demo-app-$skill/SKILL.md"
 done
 ! grep -rn '{{' AGENTS.md README.md .agents/skills .github/workflows/verify.yml | grep -v '\${{'
@@ -184,6 +184,7 @@ if grep -Eq 'matrix:|--split' "$workflow"; then exit 1; fi
 GITHUB_ACTIONS=true .agents/bin/test-workspace
 "$src/.agents/bin/test-sweep"
 "$src/.agents/bin/test-audits"
+"$src/.agents/bin/test-loop"
 # CodeRabbit gets a settings file once, and edits to it survive. Other bots get none.
 grep -q '^version: 3$' .coderabbit.yaml
 grep -q '@coderabbitai review' .agents/skills/demo-app-review/SKILL.md

@@ -78,6 +78,7 @@ The single place that makes the workflow fit a stack. After editing it run
 | `ui` | `enabled` adds the `-ui-check` skill; `paths`, `widths`, `browsers` (the only ones checked) |
 | `review` | `bot` login that reviews PRs (`none`: human or fresh-session review; blank: undecided, and `status` warns if a bot comments), `rerun` comment, `local` command that reviews the branch when the bot doesn't |
 | `audits` | `merge` (default true): agents may merge their own low-risk audit PRs. Optional limits: `full_minutes` (10), `reruns` in 30 days (3), `open_items` (25), `stale_days` (30), `changed_lines` (3000), `again_days` (30) |
+| `loop` | The unattended loop. `workers[]`: `name`, `models` (names to look for, best first), `usage` (flag of the quota command). `max_active` (2) workers at once, `check_minutes` (30), `attempts` (3) before a task is parked. Without this key the defaults apply |
 | `usage` | Quota command and session limit percent |
 
 Example services block for Postgres:
@@ -113,6 +114,27 @@ healthcheck:
   memory is short.
 - **CI:** PRs run the fast gate against the PR base. Default branch pushes and manual runs use the full gate.
   Require a passing full run on the milestone commit before closing or releasing it.
+
+## Unattended loop
+
+Works through the open milestone overnight, in [T3 Code](https://github.com/pingdotgg/t3code). Claude leads; Gemini and GPT build and
+review each other's work. The lead merges into `loop/<milestone>`, and you get one pull request to review.
+
+Once per machine:
+
+1. **Settings → Threads → Resume after usage limits**: turn it on. It is off by default, and then a thread that reaches a limit
+   waits for you.
+2. Sign in to Claude, Codex and Antigravity in T3 Code.
+3. Keep the computer awake. Nothing runs while it sleeps, in WSL too.
+
+Then open a Claude thread in a linked worktree, with a permission mode that doesn't ask, and say:
+`Use <prefix>-loop to start a build loop on the open milestone.`
+
+    .agents/bin/loop check     # what runs, how long it has been quiet, what comes next
+    .agents/bin/loop stop      # end it; loop start on the same milestone resumes
+
+Pressing Stop in T3 Code only pauses the loop: the next check starts it again. Tell the lead to stop the loop, or run `loop stop`.
+In a project set up before the loop existed, run `.agents/bin/project render` and merge the result first, so CI also runs on `loop/**`.
 
 ## Audits
 

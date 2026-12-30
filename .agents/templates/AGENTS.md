@@ -5,7 +5,7 @@ Use {{slug}}-usage at session start, before delegation and after review. Report 
 Use {{slug}}-define for intake, requirements, design and planning, {{slug}}-task for implementation,
 {{slug}}-verify before commits{{#ui}}, {{slug}}-ui-check for screens{{/ui}}, {{slug}}-review for delivery,
 {{slug}}-handoff before pausing unfinished work, {{slug}}-release for release and retro and
-{{slug}}-audit for cleanup between milestones.
+{{slug}}-audit for cleanup between milestones. Use {{slug}}-loop only when the owner starts a build loop.
 
 GitHub on {{repo}} tracks all work from intake to retro: milestones are the plan, issues the
 tasks and decisions, comments the claims, sign-offs and handoffs. The pinned Build gate controls
@@ -23,10 +23,11 @@ services and guards live in .agents/project.json; after changing it run .agents/
 Never copy .env files or expose secrets, user data, transcripts or private notes.
 Use localhost, separate browser profiles and this checkout's own test services. Don't stop shared
 services or kill other processes. The owner handles {{owner_ops}}.
-Never push to {{default_branch}}. Push finished branches and open PRs to {{default_branch}}. Merge one only when the owner says so for that PR{{#audit_merge}}, or when {{slug}}-audit allows it for a low-risk audit PR{{/audit_merge}}.
+Never push to {{default_branch}}. Push finished branches and open PRs to {{default_branch}}. Merge one only when the owner says so for that PR{{#audit_merge}}, or when {{slug}}-audit allows it for a low-risk audit PR{{/audit_merge}}. A build loop's lead also merges reviewed task PRs into its loop/ branch, with .agents/bin/loop merge only.
 
 For parallel work use the table from .agents/bin/waves, at most {{max_sessions}} sessions at once on this machine.
-Only delegate many independent tasks where parallelism helps. Same provider only.
+Only delegate many independent tasks where parallelism helps. Same provider only,
+except a build loop's pool. A loop's builder commits and opens its PR to the loop branch. Never start subagents if you are one.
 Give each child a separate worktree, issue, criteria, boundaries, usage reading, limit
 and reset time. Children recheck usage before large steps and leave uncommitted edits.
 The parent reviews, verifies and commits. Keep credentials and user data out of briefs.
