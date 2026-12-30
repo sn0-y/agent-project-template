@@ -138,7 +138,7 @@ def plan(state, tasks, settings, now, overlap):
 
 def open_tasks(state, module):
     issues, tasks = module.milestone_tasks(state["milestone"])
-    return {n: {"blockers": t["blockers"], "files": t["files"], "owner": "needs-owner" in issues[n]["names"],
+    return {n: {"blockers": t["blockers"], "files": t["files"], "owner": "needs-owner" in issues[n]["names"] or str(n) in state.get("notes", {}),
                 "claimed": "in-progress" in issues[n]["names"],
                 "title": issues[n]["title"]} for n, t in tasks.items()}
 
@@ -232,9 +232,12 @@ def start(cfg, title):
     for job in kept.values():  # their threads belonged to the loop that ended
         if job["state"] in ACTIVE:
             pause(job)
-        elif job["state"] == "parked" and not job.get("untold"):  # skipped as long as the issue still has the needs-owner label
+        elif job["state"] == "parked":  # skipped as long as the issue still has the needs-owner label
             job.update(state="failed", failures=0)
-    save({"active": True, "milestone": title, "branch": branch, "lead": str(ROOT), "tasks": kept, "limits": {}, "nudges": {}})
+    state = {"active": True, "milestone": title, "branch": branch, "lead": str(ROOT), "tasks": kept, "limits": {},
+             "nudges": {}, "notes": old.get("notes", {}) if old else {}}
+    save(state)
+    tell(state)
     minutes = loop_settings(cfg)["check_minutes"]
     print(f"Loop on {branch} for {title}.\nSchedule the check now: every {minutes} minutes (everyMs {minutes * 60000}), bound to this "
           "thread, prompt: Run .agents/bin/loop check and do what it says.")
@@ -264,22 +267,24 @@ def merge(state, n, job, commit):
     job.update(state="done")
 
 
-def park(job, reason):
-    job.update(state="parked", reason=reason, untold=True)
+def park(state, n, job, reason):
+    job.update(state="parked", reason=reason)
+    state.setdefault("notes", {})[n] = reason
 
 
 def tell(state):
-    """Put parked tasks on GitHub. The state is saved first, so what fails here is tried again by the next command."""
-    for n, job in state["tasks"].items():
-        if not job.get("untold"):
-            continue
+    """Put parked tasks on GitHub. The state is saved first, so what fails here is tried again by the next command.
+
+    Notes are kept apart from the tasks, so they also survive the start of another loop.
+    """
+    for n, reason in list(state.get("notes", {}).items()):
         try:
             gh("issue", "edit", n, "--add-label", "needs-owner", "--remove-label", "in-progress")
-            gh("issue", "comment", n, "--body", f"Parked by the build loop: {job['reason']}")
+            gh("issue", "comment", n, "--body", f"Parked by the build loop: {reason}")
         except SystemExit:
             print(f"note: #{n} is parked, but GitHub doesn't show it yet. The next loop command tries again.")
             continue
-        del job["untold"]
+        del state["notes"][n]
         save(state)
 
 
@@ -369,11 +374,11 @@ def main(argv):
         elif cmd == "merge":
             merge(state, n, job, args[1])
         elif cmd == "park":
-            park(job, " ".join(args[1:]))
+            park(state, n, job, " ".join(args[1:]))
         else:
             job.update(state="failed", failures=job["failures"] + 1, reason=" ".join(args[1:]))
             if job["failures"] >= settings["attempts"]:
-                park(job, f"failed {job['failures']} times, last: {job['reason']}")
+                park(state, n, job, f"failed {job['failures']} times, last: {job['reason']}")
         state["tasks"][n] = job
     elif cmd not in {"next", "check"} or args:
         die(__doc__)

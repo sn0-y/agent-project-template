@@ -11,6 +11,6 @@ description: Close a milestone, prepare a release and run the retro. Use when th
 
 **Cool-down.** 1–2 days of small fixes, tidying and docs only. No new features. Run .agents/bin/audits, and run the audit it names with {{slug}}-audit without waiting to be asked.
 
-**Retro.** Open a retro issue: what worked, what didn't, counts of review findings, reopenings, owner interventions and setup failures, and elapsed time and usage per comparable task within one provider. Propose at most a few method changes, and carry those that aren't specific to this project back to the template. Method changes land in PROJECT_METHOD.md only from a retro. Then Define the next milestone. If the Build gate names a queued one, create that instead, as {{slug}}-quick describes under After the reply. Not earlier: an open milestone holds back the cool-down's audit.
+**Retro.** Open a retro issue: what worked, what didn't, counts of review findings, reopenings, owner interventions and setup failures, and elapsed time and usage per comparable task within one provider. Propose at most a few method changes, and carry those that aren't specific to this project back to the template. Method changes land in PROJECT_METHOD.md only from a retro. Then Define the next milestone. If the Build gate names queued ones, create the first instead, as {{slug}}-quick describes under After the reply. Not earlier: an open milestone holds back the cool-down's audit.
 
 {{keep}}
