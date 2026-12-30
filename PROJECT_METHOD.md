@@ -188,7 +188,7 @@ The owner can start a loop that works through the open milestone without waiting
 One lead session runs it with a small pool of other models (`loop` in `.agents/project.json`). The `-loop` skill holds the steps.
 
 - **Its own branch.** Task pull requests go to `loop/<milestone>` and the lead merges them there. The owner reviews one pull request from that branch to the default branch, and only the owner merges it.
-- **Few workers.** One job per model, two at once by default, reviewers included. Workers never start subagents.
+- **Few workers.** One job per model, two at once by default, reviewers included. Each worker is a separate agent in its own thread that reports back to the lead, never a subagent, and starts none itself.
 - **A different model reviews.** The builder's own model reviews, in a fresh session, only when no other has quota left.
 - **It keeps going.** `.agents/bin/loop next` names the next step, the stop hook holds the lead while there is one, and a check every 30 minutes finds stuck workers and starts the lead again.
 - **It parks, it doesn't ask.** A task that needs the owner, or fails three times, gets `needs-owner` and the loop goes on with the rest.

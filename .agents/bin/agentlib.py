@@ -12,8 +12,8 @@ SECRET_ALLOWED = r"\.env\.(example|schema|sample)$"
 
 
 LOOP = {
-    # models: names to look for in the client's model list, best first. usage: flag of the quota command.
-    "workers": [{"name": "gemini", "models": ["Orchestrator (Gemini Neon)", "Gemini Neon"], "usage": "--antigravity"},
+    # models: names to look for in the client's model list, best first. usage: flag of the quota command, or a whole command.
+    "workers": [{"name": "gemini", "models": ["Orchestrator (Gemini Neon)", "Gemini Neon"], "usage": "agy usage"},
                 {"name": "gpt", "models": ["GPT-6.3 Astra"], "usage": "--codex"}],
     "max_active": 2, "check_minutes": 30, "attempts": 3,
 }
