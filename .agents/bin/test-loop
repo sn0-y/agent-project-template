@@ -92,7 +92,7 @@ pr loop/v1-core '[{"conclusion":"FAILURE"}]'; no $L merge 1 abcdef1; has 'check 
 pr loop/v1-core '[{"name":"CodeRabbit","conclusion":"SUCCESS"}]'; no $L merge 1 abcdef1; has 'verify check has not run'
 # A token that can't read checks: the latest run of each workflow and event counts, not an older one.
 touch "$FAKE/nochecks"
-run() { echo "{\"id\":$1,\"workflow_id\":1,\"event\":\"$2\"}"; }
+run() { echo "{\"id\":$1,\"workflow_id\":1,\"event\":\"$2\",\"conclusion\":${3:-\"success\"}}"; }
 { run 8 pull_request; run 7 pull_request; } > "$FAKE/runs"
 echo '{"name":"verify (fast)","conclusion":"success"}' > "$FAKE/jobs7"
 echo '{"name":"verify (fast)","status":"in_progress","conclusion":null}' > "$FAKE/jobs8"
@@ -101,6 +101,8 @@ echo '{"name":"verify (fast)","conclusion":"failure"}' > "$FAKE/jobs8"; no $L me
 echo '{"name":"lint","conclusion":"success"}' > "$FAKE/jobs8"; no $L merge 1 abcdef1; has 'verify check has not run'
 { run 7 pull_request; run 6 workflow_dispatch; } > "$FAKE/runs"
 echo '{"name":"verify (full)","conclusion":"failure"}' > "$FAKE/jobs6"; no $L merge 1 abcdef1; has 'check failed'
+{ run 7 pull_request; run 5 push null; } > "$FAKE/runs"; : > "$FAKE/jobs5"   # queued, so without jobs
+no $L merge 1 abcdef1; has 'still running'
 : > "$FAKE/runs"; no $L merge 1 abcdef1; has 'No checks'
 if grep -q '^pr merge' "$FAKE/log"; then exit 1; fi
 run 7 pull_request > "$FAKE/runs"; touch "$FAKE/refuse"; no $L merge 1 abcdef1; has 'merge refused'   # so it tried
