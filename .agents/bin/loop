@@ -42,12 +42,15 @@ def waves():
     return module
 
 
-def gh(*args):
+def gh(*args, unreadable=None):
+    """gh's output. With `unreadable`, that is returned when the token isn't allowed to read this."""
     try:
         result = subprocess.run(["gh", *args], cwd=ROOT, text=True, capture_output=True, timeout=60)
     except (FileNotFoundError, subprocess.TimeoutExpired) as problem:
         die(f"gh: {type(problem).__name__}")
     if result.returncode:
+        if unreadable is not None and "not accessible by personal access token" in result.stderr:
+            return unreadable
         die(f"gh {' '.join(args[:2])} failed: {result.stderr.strip()}")
     return result.stdout.strip()
 
@@ -244,16 +247,37 @@ def start(cfg, title):
           "thread, prompt: Run .agents/bin/loop check and do what it says.")
 
 
+def checks(number, head):
+    """The check results of a pull request, as [{"name", "conclusion" or "state"}]."""
+    pr = json.loads(gh("pr", "view", number, "--json", "statusCheckRollup", unreadable="null"))
+    if pr:
+        return pr["statusCheckRollup"] or []
+    # A fine-grained token can't read checks. The jobs of the latest run of each workflow and event hold the same results.
+    api = "repos/{owner}/{repo}/actions/runs"
+
+    def every(path, key):
+        return [json.loads(line) for line in gh("api", "--paginate", f"{api}{path}per_page=100", "--jq", f".{key}[]").splitlines()]
+
+    latest = {}
+    for run in sorted(every(f"?head_sha={head}&", "workflow_runs"), key=lambda run: run["id"]):
+        latest[run["workflow_id"], run["event"]] = run
+    # The run itself counts too: one that is still queued has no jobs yet.
+    found = [{"name": "workflow run", "conclusion": run["conclusion"]} for run in latest.values()]
+    found += [job for run in latest.values() for job in every(f"/{run['id']}/jobs?", "jobs")]
+    return [{"name": item["name"], "conclusion": (item["conclusion"] or "").upper()} for item in found]
+
+
 def merge(state, n, job, commit):
     if job["state"] != "reviewing":
         die(f"#{n} is {job['state']}, not reviewed yet.")
-    pr = json.loads(gh("pr", "view", str(job["pr"]), "--json", "state,baseRefName,headRefOid,statusCheckRollup"))
+    pr = json.loads(gh("pr", "view", str(job["pr"]), "--json", "state,baseRefName,headRefOid"))
     if pr["baseRefName"] != state["branch"]:
         die(f"Pull request #{job['pr']} targets {pr['baseRefName']}. The loop merges only into {state['branch']}.")
     if pr["state"] != "MERGED":
         if len(commit) < 7 or not pr["headRefOid"].startswith(commit):
             die(f"The review covered {commit}, but the pull request is at {pr['headRefOid'][:12]}. Review the latest commit.")
-        results = [(c.get("conclusion") or c.get("state") or "PENDING").upper() for c in pr["statusCheckRollup"] or []]
+        found = checks(str(job["pr"]), pr["headRefOid"])
+        results = [(c.get("conclusion") or c.get("state") or "PENDING").upper() for c in found]
         if not results:
             die("No checks have run on the pull request yet. CI must cover loop/** (run .agents/bin/project render).")
         if any(r in BAD_CHECKS for r in results):
@@ -262,7 +286,7 @@ def merge(state, n, job, commit):
             die("Checks are still running. Merge when they have finished.")
         # A review bot's status alone says nothing about the code.
         if not any((c.get("name") or "").startswith("verify (") and c.get("conclusion") == "SUCCESS"
-                   for c in pr["statusCheckRollup"]):
+                   for c in found):
             die("The verify check has not run on the pull request. CI must cover loop/** (run .agents/bin/project render).")
         gh("pr", "merge", str(job["pr"]), "--squash", "--match-head-commit", pr["headRefOid"])
     job.update(state="done")
