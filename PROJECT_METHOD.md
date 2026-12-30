@@ -151,7 +151,7 @@ One milestone at a time, inside its appetite. See [the build loop](#the-build-lo
 
 ### 5 · Release
 Move the build into production so it runs without anyone watching.
-**Do:** check that the program refuses to start with a missing or example setting, and that its database is ready. Draft a GitHub release with generated notes (it is the changelog); the owner tags `vX.Y.Z`, deploys and publishes. Full: add handover notes to the release. Record the unattended-operation check on the epic. Then cool down for 1–2 days and run the [audit](#audits) that is due.
+**Do:** check that the program refuses to start with a missing or example setting, and that its database has every migration the release needs. Draft a GitHub release with generated notes (it is the changelog); the owner tags `vX.Y.Z`, deploys and publishes. Full: add handover notes to the release. Record the unattended-operation check on the epic. Then cool down for 1–2 days and run the [audit](#audits) that is due.
 **Gate:** runs in production unattended. Full: client sign-off comment.
 
 ### 6 · Maintain
@@ -177,7 +177,7 @@ in one pass and approved once, with the `-quick` skill.
 3. **Build.** Map each criterion to evidence. Reproduce bugs before fixing. Test-first where it fits.
 4. **Verify.** `.agents/bin/workspace fast` before every commit (the pre-commit hook enforces it), plus the surface checklist in the verify skill. UI changes also get a real-browser check. Results are PASS, FAIL, BLOCKED or NOT RUN, never "should work".
 5. **Deliver.** Commit with `(#issue)`, push, open a PR to the default branch with the evidence table. `Closes #n` only when every criterion has evidence.
-6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; fix or explain each finding; defer only into linked `finding` issues. The PR links its review, or the owner's comment that waives it. A PR isn't handed over while either is still running, unless the owner waived its review.
+6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; fix or explain each finding; defer only into linked `finding` issues. The PR links its review, or the owner's comment that waives it. A PR isn't handed over while either is still running. The owner can waive the review, never CI.
 7. **Merge.** The owner reviews and merges. Permission to merge names the PRs it covers. An agent merges only when the owner says so for that PR, for its own [low-risk audit PR](#audits), or into a [loop branch](#unattended-loop), and only once checks and review are done or the review is waived. CI runs the integration gate on the default branch, because PRs that pass alone can fail together.
 8. **Clean up.** After the merge, run `.agents/bin/workspace sweep` from the main checkout. It removes merged worktrees with their test services and branches, and keeps anything unmerged or uncommitted. It then closes issues whose work has merged and epics whose sub-issues are all closed, and lists issues that may be done: check those against the code and close the finished ones. `workspace new` does the same first, so merges made on GitHub are caught too.
 9. **Pause.** Unfinished work gets a Handoff comment before the session ends. Anything not seen live becomes a `task` issue in the open milestone that blocks the final gate task.
