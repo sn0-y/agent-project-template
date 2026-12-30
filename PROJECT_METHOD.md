@@ -188,7 +188,7 @@ The owner can start a loop that works through the open milestone without waiting
 One lead session runs it with a small pool of other models (`loop` in `.agents/project.json`). The `-loop` skill holds the steps.
 
 - **Its own branch.** Task pull requests go to `loop/<milestone>` and the lead merges them there. The owner reviews one pull request from that branch to the default branch, and only the owner merges it.
-- **Few workers.** One job per model, two at once by default, reviewers included. Workers never start subagents.
+- **Few workers.** One job per model, two at once by default, reviewers included. Each worker is a separate agent in its own thread that reports back to the lead, never a subagent, and starts none itself.
 - **A different model reviews.** The builder's own model reviews, in a fresh session, only when no other has quota left.
 - **It keeps going.** `.agents/bin/loop next` names the next step, the stop hook holds the lead while there is one, and a check every 30 minutes finds stuck workers and starts the lead again.
 - **It parks, it doesn't ask.** A task that needs the owner, or fails three times, gets `needs-owner` and the loop goes on with the rest.
@@ -250,7 +250,7 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 
 **Parallel sessions.** Start a wave only when the one before it has merged. Keep to `workspace.max_sessions` sessions on one machine (3 by default). Checks marked `exclusive`, such as browser suites, run one at a time across worktrees: running them side by side causes timeouts that look like failures.
 
-**Delegation.** Only for many independent tasks where parallelism helps, and only with the same provider, except in an [unattended loop](#unattended-loop). Each child gets its own worktree, issue, criteria, boundaries and usage budget, and leaves uncommitted edits. The parent reviews, verifies and commits. A loop's builder commits and opens its own pull request, so a crash loses nothing.
+**Delegation.** Only for many independent tasks where parallelism helps, and only with the same provider. An [unattended loop](#unattended-loop) works differently: its workers are separate agents in their own threads, not children. Each child gets its own worktree, issue, criteria, boundaries and usage budget, and leaves uncommitted edits. The parent reviews, verifies and commits. A loop's builder commits and opens its own pull request, so a crash loses nothing.
 
 ## Safety
 

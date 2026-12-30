@@ -78,7 +78,7 @@ The single place that makes the workflow fit a stack. After editing it run
 | `ui` | `enabled` adds the `-ui-check` skill; `paths`, `widths`, `browsers` (the only ones checked) |
 | `review` | `bot` login that reviews PRs (`none`: human or fresh-session review; blank: undecided, and `status` warns if a bot comments), `rerun` comment, `local` command that reviews the branch when the bot doesn't |
 | `audits` | `merge` (default true): agents may merge their own low-risk audit PRs. Optional limits: `full_minutes` (10), `reruns` in 30 days (3), `open_items` (25), `stale_days` (30), `changed_lines` (3000), `again_days` (30) |
-| `loop` | The unattended loop. `workers[]`: `name`, `models` (names to look for, best first), `usage` (flag of the quota command). `max_active` (2) workers at once, `check_minutes` (30), `attempts` (3) before a task is parked. Without this key the defaults apply |
+| `loop` | The unattended loop. `workers[]`: `name`, `models` (names to look for, best first), `usage` (flag of the quota command, or a whole command such as `agy usage`). `max_active` (2) workers at once, `check_minutes` (30), `attempts` (3) before a task is parked. Without this key the defaults apply |
 | `usage` | Quota command and session limit percent |
 
 Example services block for Postgres:
@@ -118,7 +118,7 @@ healthcheck:
 ## Unattended loop
 
 Works through the open milestone overnight, in [T3 Code](https://github.com/pingdotgg/t3code). Claude leads; Gemini and GPT build and
-review each other's work. The lead merges into `loop/<milestone>`, and you get one pull request to review.
+review each other's work, each in its own top-level thread that reports back, never as a subagent. The lead merges into `loop/<milestone>`, and you get one pull request to review.
 
 Once per machine:
 

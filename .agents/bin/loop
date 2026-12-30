@@ -156,7 +156,9 @@ def describe(state, tasks, result, settings):
                 "fix": f"Fix (attempt {job.get('failures', 0) + 1} of {settings['attempts']}: {job.get('reason')})"}[kind]
         swapped = kind in {"resume", "fix"} and job.get("builder") not in {None, worker}
         instead = f", instead of {job['builder']}" if swapped else ""
-        lines.append(f"START {what} #{n} {tasks[n]['title']} with {worker} ({model}){instead}")
+        # A review has its own thread, so the builder's is kept apart.
+        thread = f", builder's thread {job['builder_thread']}" if kind in {"resume", "fix"} and job.get("builder_thread") else ""
+        lines.append(f"START {what} #{n} {tasks[n]['title']} with {worker} ({model}){instead}{thread}")
     if result["start"]:
         return lines
     if result["active"]:
@@ -197,7 +199,8 @@ def health(state, settings, now):
                      f"{'no file change' if mark else 'running'} for {quiet} min")
     if any(line.startswith("LOOK") for line in lines):
         lines.append("For each LOOK, read that thread once. Still working: leave it. Waiting for an answer the spec gives: "
-                     "answer it. Out of quota: loop limit. Crashed or hung: cancel the worker, then loop fail.")
+                     "answer it. Finished without waking you: act on its last message. Out of quota: loop limit. "
+                     "Crashed or hung: interrupt its thread, then loop fail.")
     return lines
 
 
@@ -363,7 +366,7 @@ def main(argv):
         state["active"] = False
         save(state)
         tell(state)
-        print("Loop ended. Delete its scheduled check and cancel workers that still run.")
+        print("Loop ended. Delete its scheduled check and interrupt the threads of workers that still run.")
         return
     if cmd == "limit":
         need(2)
@@ -389,12 +392,12 @@ def main(argv):
                 die(f"Unknown worker {args[1]}. Choose one of: {', '.join(names)}.")
             if len(running) >= settings["max_active"] or any(j["worker"] == args[1] for j in running):
                 die("No room: one job per model, and at most "
-                    f"{settings['max_active']} at once. Cancel the worker you just started.")
+                    f"{settings['max_active']} at once. Interrupt the thread you just started.")
             job.update(state="building" if cmd == "build" else "reviewing", worker=args[1], thread=args[2], since=now)
             if cmd == "build":
                 # Another builder has its own worktree, so the old path says nothing about it.
                 known = job.get("path") if job.get("builder") == args[1] else None
-                job.update(builder=args[1], path=args[3] if len(args) > 3 else known)
+                job.update(builder=args[1], builder_thread=args[2], path=args[3] if len(args) > 3 else known)
         elif cmd == "built":
             if not args[1].lstrip("#").isdigit():
                 die(f"Not a pull request number: {args[1]}")

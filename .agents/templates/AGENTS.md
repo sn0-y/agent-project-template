@@ -29,7 +29,8 @@ Never push to {{default_branch}}. Push finished branches and open PRs to {{defau
 
 For parallel work use the table from .agents/bin/waves, at most {{max_sessions}} sessions at once on this machine.
 Only delegate many independent tasks where parallelism helps. Same provider only,
-except a build loop's pool. A loop's builder commits and opens its PR to the loop branch. Never start subagents if you are one.
+except a build loop's pool, whose workers are separate top-level threads that report back,
+never subagents. A loop's builder commits and opens its PR to the loop branch. Never start subagents if you are one.
 Give each child a separate worktree, issue, criteria, boundaries, usage reading, limit
 and reset time. Children recheck usage before large steps and leave uncommitted edits.
 The parent reviews, verifies and commits. Keep credentials and user data out of briefs.
