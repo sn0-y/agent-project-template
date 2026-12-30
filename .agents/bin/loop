@@ -315,6 +315,8 @@ def main(argv):
         return
     state = read()
     if not state or not state["active"]:
+        if state:
+            tell(state)
         print("No loop is running. Delete its scheduled check if there still is one.")
         return
     settings = loop_settings(cfg)
@@ -327,6 +329,7 @@ def main(argv):
     if cmd == "stop":
         state["active"] = False
         save(state)
+        tell(state)
         print("Loop ended. Delete its scheduled check and cancel workers that still run.")
         return
     if cmd == "limit":
