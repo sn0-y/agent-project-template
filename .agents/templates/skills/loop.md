@@ -5,7 +5,7 @@ description: Lead an unattended build loop that works through the open milestone
 
 {{generated}}
 
-You are the lead. You pick, brief, check and merge into the loop branch; you don't write features. This needs T3 Code's tools (`t3_thread_launch`, `t3_thread_send`, `schedule_task`). If they are missing, say so and stop.
+You are the lead. You pick, brief, check and merge into the loop branch; you don't write features. This needs T3 Code's tools (`t3_thread_launch`, `t3_thread_send`, `t3_thread_organize`, `schedule_task`). If they are missing, say so and stop.
 
 **Pool.** {{loop_pool}}. One job per model and at most {{loop_active}} workers at once, reviewers included. Never add others.
 
@@ -15,11 +15,13 @@ You are the lead. You pick, brief, check and merge into the loop branch; you don
 
 **A worker on another machine.** Every thread call needs that machine's `environmentId`, and a launch its `projectId` too. Record the thread as `ENVIRONMENT_ID/THREAD_ID` in loop commands, so that you find both again. It can't read this machine's folders. If its quota command doesn't work here, put the limit in the brief without a reading, and have the worker read its quota first and report it.
 
+**Settle threads you no longer need.** Use `t3_thread_organize` (`action: "settle"`) once you have used a thread's result and nothing will be sent to it again: a reviewer's after its verdict is in the pull request, a builder's after its task is merged or parked, or after another builder has taken over what it had. Settle only threads this loop started, never one that still runs or that the owner opened.
+
 ## Start
 
 1. The Build gate must say Build and name the open milestone. Work in your own linked worktree, set up with `.agents/bin/workspace setup`.
 2. Call `orchestrator_capabilities` and find each model in the pool. If a model is missing, tell the owner before starting.
-3. Run `.agents/bin/loop start`.
+3. Run `.agents/bin/loop start`, then rename this thread with `t3_thread_update` to the milestone's number and `Orchestrator`, for example `M4 Orchestrator`.
 4. Call `schedule_task` with `{"type":"interval","everyMs":{{loop_ms}}}`, `bindToCurrentThread: true` and the prompt `Run .agents/bin/loop check and do what it says.` Keep its id.
 5. Tell the owner once: turn on **Settings → Threads → Resume after usage limits** in T3 Code, use a permission mode that doesn't ask, and keep the computer awake.
 
@@ -56,7 +58,7 @@ Put the issue text, criteria, main files and boundaries in every brief, with the
 
 1. If anything was merged, run `.agents/bin/workspace full origin/{{default_branch}}` in your worktree. If it fails, open a task in the milestone for the cause and carry on with the loop.
 2. Open one pull request from the loop branch to {{default_branch}}, with `Closes #N` for each merged task whose criteria all have evidence, `Part of #N` for the others, and a list of parked tasks. Follow {{slug}}-review for the review bot. The owner merges it, never you.
-3. Run `.agents/bin/loop stop`, delete the scheduled check, and leave a {{slug}}-handoff comment: merged, parked and why, and what the owner has to do.
+3. Run `.agents/bin/loop stop`, delete the scheduled check, settle the workers' threads that are left, and leave a {{slug}}-handoff comment: merged, parked and why, and what the owner has to do.
 
 If the owner tells you to stop earlier, interrupt the workers the same way and do step 3 only. `loop start` on the same milestone resumes.
 
