@@ -252,14 +252,17 @@ def checks(number, head):
     pr = json.loads(gh("pr", "view", number, "--json", "statusCheckRollup", unreadable="null"))
     if pr:
         return pr["statusCheckRollup"] or []
-    # A fine-grained token can't read checks. The jobs of the latest run of each workflow hold the same results.
+    # A fine-grained token can't read checks. The jobs of the latest run of each workflow and event hold the same results.
     api = "repos/{owner}/{repo}/actions/runs"
-    runs = json.loads(gh("api", f"{api}?head_sha={head}&event=pull_request&per_page=100"))["workflow_runs"]
+
+    def every(path, key):
+        return [json.loads(line) for line in gh("api", "--paginate", f"{api}{path}per_page=100", "--jq", f".{key}[]").splitlines()]
+
     latest = {}
-    for run in sorted(runs, key=lambda run: run["id"]):
-        latest[run["workflow_id"]] = run["id"]
-    return [{"name": job["name"], "conclusion": (job["conclusion"] or "").upper()} for run in latest.values()
-            for job in json.loads(gh("api", f"{api}/{run}/jobs?per_page=100"))["jobs"]]
+    for run in sorted(every(f"?head_sha={head}&", "workflow_runs"), key=lambda run: run["id"]):
+        latest[run["workflow_id"], run["event"]] = run["id"]
+    return [{"name": job["name"], "conclusion": (job["conclusion"] or "").upper()}
+            for run in latest.values() for job in every(f"/{run}/jobs?", "jobs")]
 
 
 def merge(state, n, job, commit):

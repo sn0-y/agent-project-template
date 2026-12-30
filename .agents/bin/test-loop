@@ -22,8 +22,10 @@ if args[:2] == ["api", "graphql"]:
         print(json.dumps({"number": i["n"], "title": f"Task {i['n']}", "url": "u", "body": f"### Main files\n\n{i['files']}\n",
             "milestone": {"title": "V1 Core"}, "labels": {"nodes": [{"name": l} for l in i.get("labels", [])]},
             "blockedBy": {"pageInfo": {"hasNextPage": False}, "nodes": [{"number": b, "state": "OPEN"} for b in i.get("by", [])]}}))
-elif args[0] == "api" and "/jobs?" in args[1]: print((fake / ("jobs" + args[1].split("/")[-2])).read_text())
-elif args[0] == "api" and "/actions/runs?head_sha=abcdef1234567890&event=pull_request" in args[1]: print((fake / "runs").read_text())
+elif args[:2] == ["api", "--paginate"]:   # one object per line, as gh prints them with --jq '.key[]'
+    name = "jobs" + args[2].split("/")[-2] if "/jobs?" in args[2] else "runs"
+    if name == "runs" and "head_sha=abcdef1234567890&" not in args[2]: sys.exit("wrong commit")
+    print((fake / name).read_text())
 elif args[0] == "api": print("V1 Core")
 elif args[:2] == ["pr", "merge"] and (fake / "refuse").exists(): sys.exit("merge refused")
 elif args[:2] == ["pr", "view"]:
@@ -88,18 +90,21 @@ pr loop/v1-core '[]'; no $L merge 1 abcdef1; has 'No checks'
 pr loop/v1-core '[{"conclusion":"SUCCESS"},{"status":"IN_PROGRESS","conclusion":""}]'; no $L merge 1 abcdef1; has 'still running'
 pr loop/v1-core '[{"conclusion":"FAILURE"}]'; no $L merge 1 abcdef1; has 'check failed'
 pr loop/v1-core '[{"name":"CodeRabbit","conclusion":"SUCCESS"}]'; no $L merge 1 abcdef1; has 'verify check has not run'
-# A token that can't read checks: the latest run's jobs count, not an older run.
+# A token that can't read checks: the latest run of each workflow and event counts, not an older one.
 touch "$FAKE/nochecks"
-echo '{"workflow_runs":[{"id":8,"workflow_id":1},{"id":7,"workflow_id":1}]}' > "$FAKE/runs"
-echo '{"jobs":[{"name":"verify (fast)","conclusion":"success"}]}' > "$FAKE/jobs7"
-echo '{"jobs":[{"name":"verify (fast)","status":"in_progress","conclusion":null}]}' > "$FAKE/jobs8"
+run() { echo "{\"id\":$1,\"workflow_id\":1,\"event\":\"$2\"}"; }
+{ run 8 pull_request; run 7 pull_request; } > "$FAKE/runs"
+echo '{"name":"verify (fast)","conclusion":"success"}' > "$FAKE/jobs7"
+echo '{"name":"verify (fast)","status":"in_progress","conclusion":null}' > "$FAKE/jobs8"
 no $L merge 1 abcdef1; has 'still running'
-echo '{"jobs":[{"name":"verify (fast)","conclusion":"failure"}]}' > "$FAKE/jobs8"; no $L merge 1 abcdef1; has 'check failed'
-echo '{"jobs":[{"name":"lint","conclusion":"success"}]}' > "$FAKE/jobs8"; no $L merge 1 abcdef1; has 'verify check has not run'
-echo '{"workflow_runs":[]}' > "$FAKE/runs"; no $L merge 1 abcdef1; has 'No checks'
-echo '{"workflow_runs":[{"id":7,"workflow_id":1}]}' > "$FAKE/runs"; touch "$FAKE/refuse"; no $L merge 1 abcdef1; has 'merge refused'
-: > "$FAKE/log"; rm "$FAKE/nochecks" "$FAKE/refuse"
+echo '{"name":"verify (fast)","conclusion":"failure"}' > "$FAKE/jobs8"; no $L merge 1 abcdef1; has 'check failed'
+echo '{"name":"lint","conclusion":"success"}' > "$FAKE/jobs8"; no $L merge 1 abcdef1; has 'verify check has not run'
+{ run 7 pull_request; run 6 workflow_dispatch; } > "$FAKE/runs"
+echo '{"name":"verify (full)","conclusion":"failure"}' > "$FAKE/jobs6"; no $L merge 1 abcdef1; has 'check failed'
+: > "$FAKE/runs"; no $L merge 1 abcdef1; has 'No checks'
 if grep -q '^pr merge' "$FAKE/log"; then exit 1; fi
+run 7 pull_request > "$FAKE/runs"; touch "$FAKE/refuse"; no $L merge 1 abcdef1; has 'merge refused'   # so it tried
+: > "$FAKE/log"; rm "$FAKE/nochecks" "$FAKE/refuse"
 pr loop/v1-core "$ok"; out=$($L merge 1 abcdef1); grep -q '^pr merge 11 --squash --match-head-commit abcdef1234567890' "$FAKE/log"
 has '#4'; has 'Build #2'   # merged into the loop branch counts, though the issue is still open
 # A model without quota is skipped, and with none left the loop waits instead of finishing.
