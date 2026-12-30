@@ -2,7 +2,8 @@
 
 Follow PROJECT_METHOD.md. Any provider may take any ready issue. Work inline, one issue per linked worktree.
 Use {{slug}}-usage at session start, before delegation and after review. Report missing readings.
-Use {{slug}}-define for intake, requirements, design and planning, {{slug}}-task for implementation,
+Use {{slug}}-define for intake, requirements, design and planning, {{slug}}-quick when the owner asks for a quick
+follow-up milestone, {{slug}}-task for implementation,
 {{slug}}-verify before commits{{#ui}}, {{slug}}-ui-check for screens{{/ui}}, {{slug}}-review for delivery,
 {{slug}}-handoff before pausing unfinished work, {{slug}}-release for release and retro and
 {{slug}}-audit for cleanup between milestones. Use {{slug}}-loop only when the owner starts a build loop.
@@ -13,6 +14,7 @@ product scope and names the current phase: do only that phase's work, then stop 
 Only the designated integrator updates it. Read docs/requirements.md,
 docs/design.md, accepted ADRs in docs/decisions and open decision issues. The spec changes
 before the code. Ask on spec conflicts or contract changes. Don't invent facts; ask the owner.
+Ask to clarify what is unclear, not to confirm what the owner already said.
 
 Start with .agents/bin/workspace new BRANCH PATH. Before starting a session in another worktree
 run .agents/bin/workspace setup there. Run checks through .agents/bin/workspace so they see no

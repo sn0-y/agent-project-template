@@ -7,7 +7,9 @@ description: Run intake, requirements, design and planning on GitHub, one phase 
 
 Every step leaves its record on GitHub. The owner decides; you draft, ask and record.
 
-Do one phase, then stop and hand the owner a short list of what to answer, approve or merge. Never draft a later phase early, even when the answers look obvious. Update the phase in the pinned Build gate as each one closes. Don't invent facts, figures or quotes about the owner or their work; ask.
+Do one phase, then stop and hand the owner a short list of what to answer, approve or merge. Never draft a later phase early, even when the answers look obvious. Update the phase in the pinned Build gate as each one closes. Don't invent facts, figures or quotes about the owner or their work; ask. Ask as often as you are unsure, but to clarify, never to confirm: look in the spec, the clarify log and earlier answers first, don't ask the owner to repeat something they said, and give each question your suggested answer.
+
+For a follow-up milestone without hard-to-reverse choices, offer {{slug}}-quick.
 
 **Intake.** Complete the Intake issue: problem, users, why now, track (Full if others depend on it, it stores user data or permissions, or it needs more than 5 days), appetite or none, and priority against other projects. In the same comment ask the setup questions: which review bot is installed, whether CI runs on GitHub's machines or the owner's own server, which browsers and devices count, what the owner must supply, and whether any names must stay out of the repo. Commit no project text before that last answer, and take the names themselves in private. Put the answers in .agents/project.json and AGENTS.md. Label needs-owner. The owner's go or no-go comment closes the phase.
 
