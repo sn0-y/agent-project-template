@@ -27,7 +27,8 @@ Run `.agents/bin/loop next` and do what it prints. It repeats that after every o
 - **Reviewer finished.** Put its verdict, model, commit and every finding in a pull request comment, so the review leaves a record. PASS: `loop merge N COMMIT` with the commit it reviewed. If checks are still running, wait for them with `watch_pull_request`. Findings: `loop fail N REASON`.
 - **START Fix.** Send the findings to the builder's thread with `t3_thread_send`. If another model has to do it, start it with the builder brief, the branch and the findings. Then `loop build` again.
 - **A worker ended at its quota.** `loop limit WORKER MINUTES` until the reset. Its task pauses and no attempt is lost. Cancel a reviewer that stopped this way: a new one takes over.
-- **START Resume.** Ask the builder's thread to continue with `t3_thread_send`, then `loop build` again.
+- **START Resume, without `instead of`.** Ask the builder's thread to continue with `t3_thread_send`, then `loop build` again.
+- **START Resume, with `instead of`.** Another model takes over, so don't message the old builder. Cancel it with `task_cancel`, or it could wake up and carry on too. Start the named worker with the builder brief, the branch and the progress so far. Give it the old worktree's path to copy unpushed work from, but leave that worktree as it is. If you don't know the path, look for it in the old thread with `t3_thread_read`; if it isn't there, the new worker goes by the pushed branch. Then run `loop build N WORKER THREAD PATH` once, with the new thread and path. Leave out PATH if you don't know it.
 - **WAIT.** End your turn. Finished workers and the check wake you. Never poll or sleep.
 - **FINISH.** See below.
 
