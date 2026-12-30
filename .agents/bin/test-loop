@@ -15,6 +15,7 @@ from pathlib import Path
 fake, args = Path(os.environ["FAKE"]), sys.argv[1:]
 with (fake / "log").open("a") as log: log.write(" ".join(args) + "\n")
 if (fake / "down").exists(): sys.exit("offline")
+if (fake / "deaf").exists() and args[:2] == ["issue", "edit"]: sys.exit("offline")
 if (fake / "mute").exists() and args[:2] == ["issue", "comment"]: sys.exit("offline")
 if args[:2] == ["api", "graphql"]:
     for i in json.loads((fake / "issues").read_text()):
@@ -115,9 +116,10 @@ $L build 4 gemini t5 > /dev/null; $L fail 4 again > /dev/null; $L build 4 gemini
 # A comment that fails loses neither the parking nor the count, and the next command sends it.
 touch "$FAKE/mute"; out=$($L fail 4 still 2>&1); has 'note: #4 is parked'
 python3 -c 'import json; j=json.load(open("../main/.git/agent-loop.json"))["tasks"]["4"]; assert j["state"]=="parked" and j["failures"]==3, j'
+grep -q '^issue edit 4 --add-label needs-owner' "$FAKE/log"
 rm "$FAKE/mute"; : > "$FAKE/log"; out=$($L next); hasnt 'note:'; grep -q '^issue comment 4 --body Parked' "$FAKE/log"
 $L next > /dev/null; [[ $(grep -c '^issue comment 4' "$FAKE/log") == 1 ]]
-grep -q '^issue edit 4 --add-label needs-owner' "$FAKE/log"
+if grep -q '^issue edit 4' "$FAKE/log"; then echo "the label was set again"; exit 1; fi   # the owner may have removed it
 $L park 2 'copy missing' > /dev/null; out=$($L park 3 'copy missing'); has 'FINISH: everything left needs the owner'
 # GitHub being offline never traps the lead or loses what was recorded.
 touch "$FAKE/down"; hook; no $L limit gpt 5; rm "$FAKE/down"
@@ -125,7 +127,7 @@ grep -q '"gpt"' ../main/.git/agent-loop.json
 # Stopping sends what GitHub missed, and tries again later if it is still down.
 python3 - <<'PY'
 import json; p="../main/.git/agent-loop.json"; s=json.load(open(p))
-s["notes"] = {"4": "again"}; json.dump(s, open(p, "w"))
+s["notes"] = {"4": {"reason": "again", "labelled": False}}; json.dump(s, open(p, "w"))
 PY
 touch "$FAKE/mute"; out=$($L stop 2>&1); has 'note: #4 is parked'; has 'Loop ended'; rm "$FAKE/mute"
 : > "$FAKE/log"; out=$($L check); has 'Delete its scheduled check'; grep -q '^issue comment 4 --body Parked' "$FAKE/log"; hook
@@ -147,13 +149,13 @@ mv "$FAKE/gh.real" "$FAKE/gh"; out=$($L next); has 'No loop is running'
 # A note GitHub never got survives the new loop, and its task stays the owner's until it is delivered.
 python3 - <<'PY'
 import json; p="../main/.git/agent-loop.json"; s=json.load(open(p))
-s["notes"] = {"1": "late"}; json.dump(s, open(p, "w"))
+s["notes"] = {"1": {"reason": "late", "labelled": False}}; json.dump(s, open(p, "w"))
 PY
-touch "$FAKE/mute"
+touch "$FAKE/deaf"
 git push -q --no-verify origin :loop/v1-core
 git -C "$box/main" commit -q --no-verify --allow-empty -m squashed; git -C "$box/main" push -q --no-verify origin main
 out=$($L start 2>&1); has 'note: #1 is parked'; out=$($L next 2>&1); hasnt 'Build #1'
-rm "$FAKE/mute"; : > "$FAKE/log"; out=$($L next); has 'Build #1'; grep -q '^issue comment 1 --body Parked' "$FAKE/log"
+rm "$FAKE/deaf"; : > "$FAKE/log"; out=$($L next); has 'Build #1'; grep -q '^issue comment 1 --body Parked' "$FAKE/log"
 [[ $(git rev-parse HEAD) == $(git -C "$box/main" rev-parse HEAD) ]]
 git ls-remote --exit-code origin refs/heads/loop/v1-core > /dev/null
 git branch --list 'loop/v1-core-old-*' | grep -q old
