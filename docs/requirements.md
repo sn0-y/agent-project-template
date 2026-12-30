@@ -4,6 +4,19 @@ Frozen by merged PR: _link_ · Sign-off (Full track): _link to the Intake commen
 
 Write every criterion in EARS. Each one should map to a test or a recorded observation.
 
+## Expected use
+
+| What | Normal | Highest | Confirmed by the owner or a guess |
+| --- | --- | --- | --- |
+| | | | |
+
+## What the old product does
+_Only when something is being replaced. List every feature, message and setting._
+
+| Item | Keep, change or drop | Requirement |
+| --- | --- | --- |
+| | | |
+
 ## Must
 
 ### FR-01 <short name>

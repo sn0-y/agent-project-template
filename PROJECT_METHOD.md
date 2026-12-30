@@ -1,6 +1,6 @@
 # Project Method
 
-_Version 4 · 2026-12-30 · Maintainer: [@sn0-y](https://github.com/sn0-y) · Changes only through a retro_
+_Version 5 · 2026-12-30 · Maintainer: [@sn0-y](https://github.com/sn0-y) · Changes only through a retro_
 
 One method from idea to maintenance for every project, personal or client, built to be run by
 the owner together with AI coding agents (Claude Code, Codex, Antigravity and others). The order
@@ -125,21 +125,21 @@ Decide whether it is worth doing now, which track, and how much time it deserves
 
 ### 1 · Define
 Write what v1 must do as testable criteria, and what it will not do.
-**Do:** write Musts (Full: also Shoulds and Coulds) as EARS criteria with FR/NFR IDs, and Out of scope. Run the clarify pass and post its questions as one numbered Intake comment; record each owner answer in the clarify log. Freeze the spec with a merged PR.
+**Do:** write Musts (Full: also Shoulds and Coulds) as EARS criteria with FR/NFR IDs, and Out of scope. When something is being replaced, list every feature, message and setting the old one has; the owner marks each keep, change or drop. Run the clarify pass, including normal and highest use and how each costly feature will be used. An unconfirmed number is marked as a guess, and no task is built on it. Post the questions as one numbered Intake comment; record each owner answer in the clarify log. Freeze the spec with a merged PR.
 **Not yet:** no stack, milestones or tasks.
-**Gate:** no open clarify questions; spec frozen. Full: client sign-off comment on the Intake issue linking the merged revision.
+**Gate:** no open clarify questions; every item of a replaced product decided; spec frozen. Full: client sign-off comment on the Intake issue linking the merged revision.
 
 ### 2 · Design
 Decide how it works, and how it looks and feels, before planning the work.
 **Do:** write `docs/design.md` (Lite: a few bullets in README): architecture, data model, interfaces and errors. Open a `decision` issue for each hard-to-reverse choice, starting with the stack; on owner acceptance label it `accepted`, add the ADR file and close the issue with the link. Set the stack's checks, services and CI steps in `.agents/project.json`, then run `.agents/bin/project render`.
-**With a UI:** ask for sites or apps the owner likes and what they like about them. Build a prototype the owner can click: the main screen and one inner page, at phone and desktop widths, in every theme, with its movement and its answers to presses. The owner approves it before any screen is planned. Changing the look after the build means rebuilding every screen.
+**With a UI:** ask for sites or apps the owner likes and what they like about them. Build a prototype the owner can click: the main screen and one inner page, at phone and desktop widths, in every theme, with its movement and its answers to presses. The owner approves it where users will see it: a chat message in the chat client, an email in a mail client, a phone app on a phone. A web page only counts for a web page. This comes before any screen is planned. Changing the look after the build means rebuilding every screen.
 **Not yet:** no milestones or tasks.
 **Gate:** you can explain how it works in 2 minutes, every hard-to-reverse decision has an accepted ADR, and with a UI the owner has approved the prototype.
 
 ### 3 · Plan
 Fit the work to the appetite, and order it so agents can work side by side.
 **Do:** the integrator creates one milestone per release (appetite in the description and due date set, unless there is none), an epic per increment and `task` sub-issues with requirement IDs, criteria, main files, boundaries and blocked-by links. Musts first; Shoulds and Coulds are what gets cut. Gate tasks (integration, acceptance) depend on everything they verify. Unscheduled ideas are `backlog` issues with no milestone. Record the open milestone in the Build gate.
-**Order:** the scaffold comes first and proves that both gates run real checks. Shared parts such as the layout, contracts and loaders come next, then the tasks that only use them. If a requirement needs two increments to pass, they belong in one milestone.
+**Order:** the scaffold comes first and proves that both gates run real checks. Right after it, a live check task deploys to a test environment and shows one real screen in the real client. Each later increment gets one too, and the final gate task depends on all of them. A live check that needs the owner's accounts is a `needs-owner` task. Shared parts such as the layout, contracts and loaders come next, then the tasks that only use them. If a requirement needs two increments to pass, they belong in one milestone.
 **Owner inputs** (copy, files, accounts) are their own `needs-owner` tasks. They block the final gate task, never the build: agents use placeholders at the final paths, and the gate task checks that none are left.
 **Gate:** every task takes a day or less, starts with a verb, names its requirement IDs and main files and has criteria; the owner approves the table from `.agents/bin/waves`.
 
@@ -151,7 +151,7 @@ One milestone at a time, inside its appetite. See [the build loop](#the-build-lo
 
 ### 5 · Release
 Move the build into production so it runs without anyone watching.
-**Do:** draft a GitHub release with generated notes (it is the changelog); the owner tags `vX.Y.Z`, deploys and publishes. Full: add handover notes to the release. Record the unattended-operation check on the epic. Then cool down for 1–2 days and run the [audit](#audits) that is due.
+**Do:** check that the program refuses to start with a missing or example setting, and that its database is ready. Draft a GitHub release with generated notes (it is the changelog); the owner tags `vX.Y.Z`, deploys and publishes. Full: add handover notes to the release. Record the unattended-operation check on the epic. Then cool down for 1–2 days and run the [audit](#audits) that is due.
 **Gate:** runs in production unattended. Full: client sign-off comment.
 
 ### 6 · Maintain
@@ -177,10 +177,10 @@ in one pass and approved once, with the `-quick` skill.
 3. **Build.** Map each criterion to evidence. Reproduce bugs before fixing. Test-first where it fits.
 4. **Verify.** `.agents/bin/workspace fast` before every commit (the pre-commit hook enforces it), plus the surface checklist in the verify skill. UI changes also get a real-browser check. Results are PASS, FAIL, BLOCKED or NOT RUN, never "should work".
 5. **Deliver.** Commit with `(#issue)`, push, open a PR to the default branch with the evidence table. `Closes #n` only when every criterion has evidence.
-6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; fix or explain each finding; defer only into linked `finding` issues. A PR isn't handed over while either is still running.
-7. **Merge.** The owner reviews and merges. An agent merges only when the owner says so for that PR, for its own [low-risk audit PR](#audits), or into a [loop branch](#unattended-loop), and only once checks and review are done. CI runs the integration gate on the default branch, because PRs that pass alone can fail together.
+6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; fix or explain each finding; defer only into linked `finding` issues. The PR links its review, or the owner's comment that waives it. A PR isn't handed over while either is still running.
+7. **Merge.** The owner reviews and merges. Permission to merge names the PRs it covers. An agent merges only when the owner says so for that PR, for its own [low-risk audit PR](#audits), or into a [loop branch](#unattended-loop), and only once checks and review are done. CI runs the integration gate on the default branch, because PRs that pass alone can fail together.
 8. **Clean up.** After the merge, run `.agents/bin/workspace sweep` from the main checkout. It removes merged worktrees with their test services and branches, and keeps anything unmerged or uncommitted. It then closes issues whose work has merged and epics whose sub-issues are all closed, and lists issues that may be done: check those against the code and close the finished ones. `workspace new` does the same first, so merges made on GitHub are caught too.
-9. **Pause.** Unfinished work gets a Handoff comment before the session ends.
+9. **Pause.** Unfinished work gets a Handoff comment before the session ends. Anything not seen live becomes an issue that blocks the final gate task.
 
 ## Unattended loop
 
@@ -264,6 +264,8 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 | --- | --- |
 | Unclear tasks | Day-sized tasks with verb, result, requirement ID and criteria |
 | Unclear requirements | EARS criteria and the clarify pass |
+| Problems only the real client shows | A live check after the scaffold and in every increment |
+| Features lost in a replacement | A list of what the old product does, decided item by item |
 | Perfectionism | Appetite with a circuit breaker; a fixed Definition of Done |
 | Low motivation | Short milestones with visible, merged output |
 | Scope shifting | Build gate; backlog issues; spec changes first |
