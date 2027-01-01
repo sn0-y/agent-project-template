@@ -56,7 +56,7 @@ Put the issue text, criteria, main files and boundaries in every brief, with the
 
 ## Finish
 
-1. If anything was merged, run `.agents/bin/workspace full origin/{{default_branch}}` in your worktree. If it fails, open a task in the milestone for the cause and carry on with the loop.
+1. If anything was merged, run {{slug}}-converge on the loop branch; if it opens tasks, carry on with the loop. Then run `.agents/bin/workspace full origin/{{default_branch}}` in your worktree. If it fails, open a task in the milestone for the cause and carry on with the loop.
 2. Open one pull request from the loop branch to {{default_branch}}, with `Closes #N` for each merged task whose criteria all have evidence, `Part of #N` for the others, and a list of parked tasks. Follow {{slug}}-review for the review bot. The owner merges it, never you.
 3. Run `.agents/bin/loop stop`, delete the scheduled check, settle the workers' threads that are left, and leave a {{slug}}-handoff comment: merged, parked and why, and what the owner has to do.
 

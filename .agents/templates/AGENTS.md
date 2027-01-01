@@ -5,7 +5,7 @@ Use {{slug}}-usage at session start, before delegation and after review. Report 
 Use {{slug}}-define for intake, requirements, design and planning, {{slug}}-quick when the owner asks for a quick
 follow-up milestone, {{slug}}-task for implementation,
 {{slug}}-debug when something fails for an unknown reason, {{slug}}-verify before commits{{#ui}}, {{slug}}-ui-check for screens{{/ui}}, {{slug}}-review for delivery,
-{{slug}}-handoff before pausing unfinished work, {{slug}}-release for release and retro and
+{{slug}}-converge before a milestone's final gate task, {{slug}}-handoff before pausing unfinished work, {{slug}}-release for release and retro and
 {{slug}}-audit for cleanup between milestones. Use {{slug}}-loop only when the owner starts a build loop.
 
 GitHub on {{repo}} tracks all work from intake to retro: milestones are the plan, issues the

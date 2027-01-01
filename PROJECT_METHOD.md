@@ -147,6 +147,7 @@ Fit the work to the appetite, and order it so agents can work side by side.
 One milestone at a time, inside its appetite. See [the build loop](#the-build-loop).
 **Scope changes:** when the owner pulls new work into the open milestone, the integrator records it on the Build gate as an exception, changes the spec first, prototypes it if it changes the look or feel, adds the tasks, and makes the open gate tasks wait for them so everything is checked once. Then print the waves again.
 **Circuit breaker:** when the due date arrives, cut the remaining Coulds, then Shoulds, and ship what passes. Cut tasks go back to `backlog` with a reason. The date never moves.
+**Converge:** before the final gate task, compare the whole spec with the code using `-converge`. Gaps become tasks that block the gate.
 **Gate:** every criterion in the milestone passes and the milestone meets the Definition of Done.
 
 ### 5 · Release
@@ -238,7 +239,7 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 | Build | Implements one task at a time, writes tests from criteria, verifies, reviews | Reviews and merges PRs |
 | Release, Maintain | Drafts release notes and the retro, updates the spec first for changes | Tags, deploys, signs off, agrees method changes |
 
-**Skills.** `.agents/bin/project init` generates one skill per job, prefixed with the project's short name: `-usage`, `-define`, `-quick`, `-task`, `-verify`, `-ui-check` (projects with a UI), `-review`, `-handoff`, `-release`, `-audit`, `-loop`, `-debug`. They are short on purpose: each step is a sentence an agent can follow without interpretation. Lessons learned go below the keep line of the relevant skill, where re-rendering preserves them.
+**Skills.** `.agents/bin/project init` generates one skill per job, prefixed with the project's short name: `-usage`, `-define`, `-quick`, `-task`, `-verify`, `-ui-check` (projects with a UI), `-review`, `-handoff`, `-release`, `-audit`, `-loop`, `-debug`, `-converge`. They are short on purpose: each step is a sentence an agent can follow without interpretation. Lessons learned go below the keep line of the relevant skill, where re-rendering preserves them.
 
 **Session limits.**
 
