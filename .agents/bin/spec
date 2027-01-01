@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Print only the parts of the spec and design a task needs.
+
+  spec FR-03 NFR-01      each requirement with its scope limits, where the design covers it, and other mentions
+  spec design.md:120     the section that starts on that line
+  spec                   the headings of both files, with line numbers and rough sizes in tokens
+
+Reads docs/requirements.md (or README.md on the Lite track) and docs/design.md. Read-only.
+"""
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from agentlib import REQUIREMENT, ROOT, die  # noqa: E402
+
+BIG = 600  # tokens; a longer design section is listed, not printed
+
+
+class Page:
+    def __init__(self, path):
+        self.name, self.lines = path.name, path.read_text().splitlines()
+        self.heads, fenced = [], False  # [(line index, level, title)]
+        for index, line in enumerate(self.lines):
+            if line.lstrip().startswith(("```", "~~~")):
+                fenced = not fenced
+            elif not fenced and (match := re.match(r"(#{1,6})\s+(.+)", line)):
+                self.heads.append((index, len(match[1]), match[2].strip()))
+
+    def end(self, start, level):
+        return next((i for i, other, _ in self.heads if i > start and other <= level), len(self.lines))
+
+    def text(self, start, stop):
+        return "\n".join(self.lines[start:stop]).strip()
+
+    def parents(self, index):
+        """The headings above a line, outermost first."""
+        found = []
+        for head in self.heads:
+            if head[0] <= index:
+                found = [h for h in found if h[1] < head[1]] + [head]
+        return found
+
+    def row(self, head):
+        index, level, title = head
+        return f"{'  ' * (level - 1)}{self.name}:{index + 1}  {title}  (~{len(self.text(index, self.end(index, level))) // 4})"
+
+
+def names(text, wanted):
+    return wanted in REQUIREMENT.findall(text)
+
+
+def definition(page, wanted):
+    """(first line, line after the last) of a requirement: its own section, or its list item."""
+    for index, level, title in page.heads:
+        if (found := REQUIREMENT.search(title)) and found[0] == wanted and found.start() == 0:
+            return index, page.end(index, level)
+    for index, line in enumerate(page.lines):
+        if (match := re.match(r"(\s*)[-*]\s+\W*", line)) and (found := REQUIREMENT.match(line, match.end())) and found[0] == wanted:
+            stop = index + 1
+            while stop < len(page.lines) and re.match(rf"{match[1]}\s+\S", page.lines[stop]):
+                stop += 1
+            return index, stop
+    return None
+
+
+def limits(page, index):
+    """The out-of-scope section that applies to a line: in its own part of the spec, else the general one."""
+    scope = [h for h in page.heads if re.match(r"out(side\b| of scope)", h[2], re.I)]
+    part = next((h for h in page.parents(index) if h[1] == 2), None)
+    if part:
+        near = [h for h in scope if part[0] < h[0] < page.end(part[0], 2)]
+        scope = near or [h for h in scope if h[1] == 2]
+    return scope[:1]
+
+
+def show(wanted, spec, design, shown):
+    found = definition(spec, wanted)
+    if not found:
+        lines = [str(i + 1) for i, line in enumerate(spec.lines) if names(line, wanted)][:5]
+        print(f"{wanted}: not defined in {spec.name}" + (f", only named on line {', '.join(lines)}" if lines else ""), file=sys.stderr)
+        return False
+    start, stop = found
+    above = " > ".join(title for index, _, title in spec.parents(start) if index != start)
+    print(f"\n# {wanted} · {spec.name}:{start + 1} · {above}\n\n{spec.text(start, stop)}")
+    for index, level, _ in limits(spec, start):
+        if index not in shown:
+            shown.add(index)
+            print(f"\n{spec.text(index, spec.end(index, level))}")
+    other = [i for i, line in enumerate(spec.lines) if names(line, wanted) and not start <= i < stop]
+    if other:
+        print("\nAlso named in:")
+        for i in other[:5]:
+            line = spec.lines[i].strip()
+            print(f"  {spec.name}:{i + 1}  {line[:200]}{'…' if len(line) > 200 else ''}")
+    if not design:
+        return True
+    # The innermost design sections that name it, and the part of the design for the same milestone.
+    named = {design.parents(i)[-1] for i, line in enumerate(design.lines) if names(line, wanted) and design.parents(i)}
+    for head in sorted(named):
+        key, body = (design.name, head[0]), design.text(head[0], design.end(head[0], head[1]))
+        if key not in shown and len(body) // 4 <= BIG:
+            shown.add(key)
+            print(f"\n## {design.name}:{head[0] + 1}\n\n{body}")
+    part = next((title for _, level, title in spec.parents(start) if level == 2), "")
+    same = next((h for h in design.heads if h[1] == 2 and h[2] == part), None)
+    inside = [h for h in design.heads if same and same[0] <= h[0] < design.end(same[0], 2)]
+    rows = [h for h in sorted(named | set(inside)) if (design.name, h[0]) not in shown]
+    if rows:
+        shown.update((design.name, h[0]) for h in rows)
+        print("\nDesign sections to open if your change touches them (spec FILE:LINE):")
+        print("\n".join(design.row(h) for h in rows))
+    return True
+
+
+def main(argv):
+    if argv[:1] and argv[0].startswith("-"):
+        die(__doc__, 0 if argv[0] in ("-h", "--help") else 1)
+    pages = [Page(p) for p in (ROOT / "docs/requirements.md", ROOT / "docs/design.md", ROOT / "README.md") if p.exists()]
+    by_name = {page.name: page for page in pages}
+    design = by_name.get("design.md")
+    # The Lite track keeps its requirements in the README and leaves the blank docs/requirements.md alone.
+    specs = [by_name[n] for n in ("requirements.md", "README.md") if n in by_name]
+    if not argv:
+        for page in [p for p in pages if p.name != "README.md" or any(REQUIREMENT.search(line) for line in p.lines)]:
+            print("\n".join(page.row(h) for h in page.heads) + "\n")
+        return 0
+    good, shown = True, set()
+    for arg in argv:
+        name, _, line = arg.partition(":")
+        if line.isdigit() and name in by_name:
+            page = by_name[name]
+            head = next((h for h in page.heads if h[0] == int(line) - 1), None)
+            if not head:
+                die(f"No heading on {arg}. Run spec without arguments for the list.")
+            print(f"\n{page.text(head[0], page.end(head[0], head[1]))}")
+        elif REQUIREMENT.fullmatch(arg):
+            good &= show(arg, next((p for p in specs if definition(p, arg)), specs[0]) if specs else die("No spec yet."), design, shown)
+        else:
+            die(f"Not a requirement ID or FILE:LINE: {arg}")
+    return 0 if good else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

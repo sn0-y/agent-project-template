@@ -29,7 +29,7 @@ Paste the summary block into your report unedited.
 
 A change is rarely in one place. Go through this list before each commit and put one line per item in the report: what you checked, or why it doesn't apply.
 
-- [ ] **Contract.** Inputs and outputs match `docs/design.md` on both sides and in the tests, including every error. If the contract has to change, stop and ask.
+- [ ] **Contract.** Inputs and outputs match the design section that covers them on both sides and in the tests, including every error. If the contract has to change, stop and ask.
 - [ ] **States.** Default, loading, empty and each error look right and have a way out.
 - [ ] **Way back.** Whatever can be opened, changed or lost can be undone or retried.
 - [ ] **Ways in.** It works from every entry point, not only the one you added.

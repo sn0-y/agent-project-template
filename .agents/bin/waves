@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agentlib import ROOT, die, load  # noqa: E402
+from agentlib import REQUIREMENT, ROOT, die, load  # noqa: E402
 
 QUERY = """query($owner:String!,$repo:String!,$endCursor:String){repository(owner:$owner,name:$repo){
 issues(first:100,after:$endCursor,states:OPEN,labels:["task"]){pageInfo{hasNextPage endCursor}
@@ -73,14 +73,11 @@ def plan(tasks, limit):
     return waves, {n: [b for b in tasks[n]["blockers"] if b not in placed] for n in left}
 
 
-ID = re.compile(r"\b(?:NFR|FR)-\d+\b")
-
-
 def problems(issues, spec):
     """What doesn't add up between the tasks and the spec. spec: its text, or "" when there is none."""
-    known, lines = set(ID.findall(spec)), []
+    known, lines = set(REQUIREMENT.findall(spec)), []
     for number, issue in sorted(issues.items()):
-        named = set(ID.findall(f"{issue['title']}\n{issue['body'] or ''}"))
+        named = set(REQUIREMENT.findall(f"{issue['title']}\n{issue['body'] or ''}"))
         if known and named - known:
             lines.append(f"#{number} names {', '.join(sorted(named - known))}, which the spec doesn't have")
         if not named and not {"gate", "needs-owner"} & issue["names"]:

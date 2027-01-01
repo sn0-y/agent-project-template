@@ -50,6 +50,7 @@ assert waves.problems({1: issue("Add notes (FR-01, NFR-01)"), 2: issue("Check al
 assert waves.problems({1: issue("Add (FR-09)"), 2: issue("Tidy"), 3: issue("Add (FR-01)", None)}, spec) == [
     "#1 names FR-09, which the spec doesn't have", "#2 names no requirement", "#3 has no criteria to tick"]
 assert waves.problems({1: issue("Add (FR-09)")}, "") == []
+assert waves.problems({1: issue("Add (FR-D71)")}, "#### FR-D71 · Corrections") == []
 assert waves.main_files("### Main files\n\nnone") == [] and waves.main_files("nothing") is None
 PY
 grep -q 'a new look or feel' .agents/skills/demo-app-quick/SKILL.md
@@ -213,6 +214,7 @@ GITHUB_ACTIONS=true .agents/bin/test-workspace
 "$src/.agents/bin/test-loop"
 "$src/.agents/bin/test-evals"
 "$src/.agents/bin/test-update"
+"$src/.agents/bin/test-spec"
 # CodeRabbit gets a settings file once, and edits to it survive. Other bots get none.
 grep -q '^version: 3$' .coderabbit.yaml
 grep -q '@coderabbitai review' .agents/skills/demo-app-review/SKILL.md

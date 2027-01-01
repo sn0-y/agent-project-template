@@ -116,6 +116,15 @@ healthcheck:
 - **CI:** PRs run the fast gate against the PR base. Default branch pushes and manual runs use the full gate.
   Require a passing full run on the milestone commit before closing or releasing it.
 
+## Reading the spec
+
+    .agents/bin/spec FR-03 NFR-01     # the requirements, their limits, and the design sections around them
+    .agents/bin/spec design.md:120    # one section
+    .agents/bin/spec                  # every heading, with its line and rough size in tokens
+
+Agents use this instead of opening whole files. In one project the spec and design had grown to 50,000 tokens; a small
+fix needed 300 of them plus one design section, but its agent had read everything.
+
 ## Unattended loop
 
 Works through the open milestone overnight, in [T3 Code](https://github.com/pingdotgg/t3code). Claude leads; Gemini and GPT build and

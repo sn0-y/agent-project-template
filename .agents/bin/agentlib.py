@@ -1,6 +1,7 @@
 """Shared helpers for the scripts in .agents/bin. Standard library only."""
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / ".agents" / "project.json"
 SECRET_FILE = r"(^|/)\.env($|\.)"
+REQUIREMENT = re.compile(r"\bN?FR-[A-Z]*\d+\b")  # FR-03, NFR-01, FR-D71
 SECRET_ALLOWED = r"\.env\.(example|schema|sample)$"
 
 

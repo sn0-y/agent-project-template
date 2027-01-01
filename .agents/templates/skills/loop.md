@@ -46,7 +46,7 @@ Run `.agents/bin/loop check`. For each line that says LOOK, read that thread onc
 
 ## Briefs
 
-Put the issue text, criteria, main files and boundaries in every brief, with the usage limit ({{usage_limit}}%), the current reading and the reset time. No credentials or user data.
+Put the issue text, criteria, main files and boundaries in every brief, with the usage limit ({{usage_limit}}%), the current reading and the reset time. Name the requirement IDs for `.agents/bin/spec`, never whole documents to read. No credentials or user data.
 
 **Builder.** "Build issue #N, only that. You are your own agent in your own thread. Start no subagents or other threads. Run `.agents/bin/workspace setup`, then follow {{slug}}-task from the baseline on and {{slug}}-verify. Commit with (#N), push your branch and open a pull request to LOOP_BRANCH with `Part of #N` and the evidence table. Don't merge, don't wait for a review bot. If you are blocked, say what is missing and end. Report back in your last message with the branch, the worktree path, the pull request and the commit."
 

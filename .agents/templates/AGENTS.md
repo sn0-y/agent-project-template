@@ -14,9 +14,10 @@ follow-up milestone, {{slug}}-task for implementation,
 GitHub on {{repo}} tracks all work from intake to retro: milestones are the plan, issues the
 tasks and decisions, comments the claims, sign-offs and handoffs. The pinned Build gate controls
 product scope and names the current phase: do only that phase's work, then stop for the owner.
-Only the designated integrator updates it. Read docs/requirements.md,
-docs/design.md, accepted ADRs in docs/decisions and open decision issues. The spec changes
-before the code. Ask on spec conflicts or contract changes. Don't invent facts; ask the owner.
+Only the designated integrator updates it. Read only what your task names:
+`.agents/bin/spec ID...` prints a requirement with its limits and lists the design sections around it. Open the
+sections and accepted ADRs your change touches, and check open decision issues. Read docs/requirements.md or
+docs/design.md in full only to plan, converge or change the spec. The spec changes before the code. Ask on spec conflicts or contract changes. Don't invent facts; ask the owner.
 Ask to clarify what is unclear, not to confirm what the owner already said.
 
 Start with .agents/bin/workspace new BRANCH PATH. Before starting a session in another worktree

@@ -7,10 +7,11 @@ description: Start and implement a GitHub issue.
 
 ## Start
 
-1. Read the pinned Build gate, the epic, the requirements and the latest Handoff comment.
+1. Read the pinned Build gate, the epic, the issue and its latest Handoff comment.
 2. Run .agents/bin/status for ready tasks in the open milestone. If none is ready and it says to run an audit now, run that with {{slug}}-audit instead.
 3. Check for overlapping work, then claim one task with in-progress and a comment naming the branch and files.
-4. Start a clean linked worktree with .agents/bin/workspace new and run .agents/bin/workspace fast as the baseline.
+4. Run .agents/bin/spec with the issue's requirement IDs, and open the design sections it lists that your change touches.
+5. Start a clean linked worktree with .agents/bin/workspace new and run .agents/bin/workspace fast as the baseline.
 
 When asked what can run in parallel, answer with the table from .agents/bin/waves, check its file overlaps against the code and start nothing.
 
