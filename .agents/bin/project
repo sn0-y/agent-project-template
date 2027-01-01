@@ -213,7 +213,7 @@ def context(cfg):
     loop = loop_settings(cfg)
     return {
         "loop_active": loop["max_active"], "loop_minutes": loop["check_minutes"], "loop_ms": loop["check_minutes"] * 60000,
-        "loop_attempts": loop["attempts"],
+        "loop_attempts": loop["attempts"], "claude_reserve": loop["claude_reserve"],
         "loop_pool": "; ".join(f"{w['name']} is {' or, if that is missing, '.join(w['models'])} (quota: {w['usage']})"
                                for w in loop["workers"]),
         "name": cfg["name"], "slug": cfg["slug"],

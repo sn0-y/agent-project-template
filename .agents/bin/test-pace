@@ -25,9 +25,16 @@ assert loop.rest(None, (100, 6 * DAY), 80, 5 * HOUR)[0] == 5 * HOUR    # nothing
 assert loop.rest(None, (100, 2 * HOUR), 80, 5 * HOUR)[0] == 2 * HOUR   # or for the normal one, if it comes first
 assert loop.rest((90, 30), (50, 6 * DAY), 80, 0)[1] == "ahead of its weekly pace"  # the longer rest counts
 
-settings = {"workers": [{"name": "a", "models": ["A"], "usage": "--codex"}, {"name": "b", "models": ["B"], "usage": "agy usage"},
+# A reserve is never used, and the pace aims for the rest.
+assert loop.rest(None, (85, 2 * DAY), 80, 0, 15) == (2 * DAY, "the last 15% of its week is the owner's")
+assert loop.rest(None, (84, 1), 80, 0, 15)[0] == 0
+assert loop.rest(None, (42.5, int(3.5 * DAY)), 80, 0, 15)[0] == 0 and loop.rest(None, (43, int(3.5 * DAY)), 80, 0, 15)[0] > 0
+assert loop.rest(None, (90, 2 * DAY), 80, 5 * HOUR, 15)[0] == 5 * HOUR
+
+settings = {"claude_reserve": 15, "workers": [{"name": "a", "models": ["A"], "usage": "--codex"}, {"name": "b", "models": ["B"], "usage": "agy usage"},
                         {"name": "c", "models": ["C"], "usage": "--claude"}], "max_active": 2, "check_minutes": 30, "attempts": 3}
 assert [loop.extra_resets(w) for w in settings["workers"]] == [True, True, False]
+assert [loop.reserve_of(name, settings) for name in ("lead", "a", "b", "c")] == [15, 0, 0, 15]
 assert loop.extra_resets({"usage": "--claude", "resets": True})
 
 

@@ -150,21 +150,23 @@ def plan(state, tasks, settings, now, overlap):
     return result
 
 
-def rest(session, week, limit, waived):
+def rest(session, week, limit, waived, reserve=0):
     """(minutes a model must rest, why). session and week: (percent used, minutes until the window resets) or None.
 
     waived: minutes until a confirmed extra reset, or 0. It lifts the weekly pace, never the session limit.
+    reserve: percent of the week that is never used; the pace then aims for the rest.
     """
     found = [(0, "")]
     if session and session[0] >= limit:
         found.append((session[1], "session limit"))
     if week:
-        used, elapsed = week[0], WEEK - week[1]
-        if used >= 100:
-            found.append((min(week[1], waived) if waived else week[1], "weekly quota used up"))
-        elif not waived and (used > 15 or elapsed > 24 * 60) and used * WEEK > elapsed * 100:
+        used, elapsed, share = week[0], WEEK - week[1], 100 - reserve
+        if used >= share:
+            why = f"the last {reserve}% of its week is the owner's" if reserve else "weekly quota used up"
+            found.append((min(week[1], waived) if waived else week[1], why))
+        elif not waived and (used > 15 or elapsed > 24 * 60) and used * WEEK > elapsed * share:
             # By then the share of the week that has passed has caught up with the share used.
-            found.append((math.ceil(used * WEEK / 100 - elapsed), "ahead of its weekly pace"))
+            found.append((math.ceil(used * WEEK / share - elapsed), "ahead of its weekly pace"))
     return max(found)
 
 
@@ -182,6 +184,12 @@ def schedule(state, result, settings, now):
         return f"once at {at}", {"type": "once", "runAt": at}
     minutes = settings["check_minutes"]
     return f"every {minutes} minutes", {"type": "interval", "everyMs": minutes * 60000}
+
+
+def reserve_of(name, settings):
+    """Percent of the week kept for the owner: Claude's only, which is the lead's own quota too."""
+    claude = name == "lead" or any(w["name"] == name and "--claude" in w["usage"] for w in settings["workers"])
+    return settings["claude_reserve"] if claude else 0
 
 
 def extra_resets(worker):
@@ -443,7 +451,7 @@ def main(argv):
         if windows[1] and windows[1][1] > WEEK:
             die("The weekly window can't reset more than 7 days from now. Give minutes.")
         waived = max(0, math.ceil((state.get("resets", {}).get(args[0], {}).get("at", 0) - now) / 60))
-        minutes, why = rest(*windows, cfg.get("usage", {}).get("limit", 80), waived)
+        minutes, why = rest(*windows, cfg.get("usage", {}).get("limit", 80), waived, reserve_of(args[0], settings))
         state["limits"][args[0]] = now + minutes * 60
         # A job that runs is left alone: stopping it halfway costs more than it saves.
         print(f"{args[0]} starts nothing new for {minutes} minutes: {why}." if minutes else

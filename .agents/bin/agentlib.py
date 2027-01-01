@@ -18,6 +18,7 @@ LOOP = {
     "workers": [{"name": "gemini", "models": ["Orchestrator (Gemini Neon)", "Gemini Neon"], "usage": "agy usage"},
                 {"name": "gpt", "models": ["GPT-6.3 Astra"], "usage": "--codex"}],
     "max_active": 2, "check_minutes": 30, "attempts": 3,
+    "claude_reserve": 15,  # percent of Claude's week the loop leaves for the owner
 }
 
 
