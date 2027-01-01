@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Check whether agents follow a skill, and whether the skill makes a difference.
+
+  evals                          list the cases; spends nothing
+  evals --run [CASE...]          run them with and without their skill and print both pass rates
+    --runs N                     runs per case and side (default 3)
+    --agent "COMMAND"            reads the prompt on stdin, prints its answer (default: evals.command, else Claude)
+
+A case is .agents/evals/NAME.json: "skill", "prompt" and "files" (path: list of lines), and "check", bash lines
+that exit 0 on a pass. The check runs in the case's folder; $OUTPUT is a file with the agent's answer.
+Every run is a real agent call on your quota. It works in a throwaway folder, but that is not a sandbox.
+"""
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from agentlib import ROOT, die, load  # noqa: E402
+
+CASES = ROOT / ".agents" / "evals"
+COMMAND = "claude -p --permission-mode acceptEdits --allowedTools Bash,Edit,Write,Read,Glob,Grep"
+TIMEOUT = 900
+
+
+def project():
+    sys.dont_write_bytecode = True
+    loader = importlib.machinery.SourceFileLoader("project", str(Path(__file__).with_name("project")))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("project", loader))
+    loader.exec_module(module)
+    return module
+
+
+def skill_text(name, cfg):
+    """The project's own skill with its notes, or the template's before init."""
+    made = ROOT / ".agents/skills" / f"{cfg['slug']}-{name}" / "SKILL.md"
+    if made.exists():
+        return made.read_text()
+    source = ROOT / ".agents/templates/skills" / f"{name}.md"
+    if not source.exists():
+        die(f"No skill named {name}")
+    module = project()
+    return module.render_text(source.read_text(), module.context(cfg))
+
+
+def run(case, skill, command, env):
+    """(passed, seconds, answer) of one agent call in a fresh folder."""
+    prompt = case["prompt"]
+    if skill:
+        prompt = f"Follow this skill:\n\n<skill>\n{skill}\n</skill>\n\n{prompt}"
+    with tempfile.TemporaryDirectory(prefix="eval-") as folder:
+        work = Path(folder) / "work"
+        work.mkdir()
+        for name, lines in case["files"].items():
+            path = work / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("\n".join(lines) + "\n")
+        identity = ["-c", "user.name=eval", "-c", "user.email=eval@example.invalid"]
+        for args in (["init", "-q"], ["add", "-A"], [*identity, "commit", "-qm", "start"]):
+            subprocess.run(["git", *args], cwd=work, env=env, check=True)
+        started = time.monotonic()
+        try:
+            result = subprocess.run(shlex.split(command), cwd=work, env=env, input=prompt, text=True,
+                                    capture_output=True, timeout=TIMEOUT)
+        except FileNotFoundError:
+            die(f"Agent not found: {command}")
+        except subprocess.TimeoutExpired:
+            return False, TIMEOUT, "timed out"
+        if result.returncode:
+            # A quota limit or a sign-in problem says nothing about the skill.
+            die(f"The agent failed, so nothing was scored: {(result.stderr or result.stdout).strip()[-500:]}")
+        seconds = time.monotonic() - started
+        output = Path(folder) / "output"
+        output.write_text(result.stdout)
+        check = subprocess.run(["bash", "-euo", "pipefail", "-c", "\n".join(case["check"])], cwd=work,
+                               env=env | {"OUTPUT": str(output), "PYTHONDONTWRITEBYTECODE": "1"},
+                               capture_output=True, text=True, timeout=60)
+        return check.returncode == 0, seconds, result.stdout + check.stderr
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("cases", nargs="*")
+    parser.add_argument("--run", action="store_true")
+    parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--agent")
+    args = parser.parse_args()
+    found = {p.stem: json.loads(p.read_text()) for p in sorted(CASES.glob("*.json"))}
+    unknown = set(args.cases) - set(found)
+    if unknown:
+        die(f"Unknown case: {', '.join(sorted(unknown))}")
+    if args.runs < 1:
+        die("--runs must be at least 1")
+    chosen = {name: found[name] for name in args.cases or found}
+    if not args.run:
+        for name, case in chosen.items():
+            print(f"{name:<18} {case['skill']:<10} {case['about']}")
+        print(f"\nevals --run makes {len(chosen) * 2 * args.runs} agent calls.")
+        return
+    cfg = load(required=False) or {"name": "Demo", "slug": "demo"}
+    command = args.agent or cfg.get("evals", {}).get("command", COMMAND)
+    allowed = cfg.get("workspace", {}).get("pass_env") or project().BASE_ENV
+    env = {k: os.environ[k] for k in allowed if k in os.environ}
+    (ROOT / "tmp" / "evals").mkdir(parents=True, exist_ok=True)
+    logs = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=ROOT / "tmp" / "evals"))
+    print(f"{'case':<18} {'with skill':<12} {'without':<12} seconds with/without", flush=True)
+    for name, case in chosen.items():
+        text = skill_text(case["skill"], cfg)
+        sides = {"with": [], "without": []}
+        for index in range(args.runs):
+            for side in sides:
+                passed, seconds, answer = run(case, text if side == "with" else "", command, env)
+                sides[side].append((passed, seconds))
+                (logs / f"{name}-{side}-{index + 1}.txt").write_text(f"{'PASS' if passed else 'FAIL'}\n\n{answer}")
+        score = {side: f"{sum(p for p, _ in runs)}/{len(runs)}" for side, runs in sides.items()}
+        mean = {side: round(sum(s for _, s in runs) / len(runs)) for side, runs in sides.items()}
+        print(f"{name:<18} {score['with']:<12} {score['without']:<12} {mean['with']}/{mean['without']}", flush=True)
+    print(f"\nAnswers: {logs}\nThe same score on both sides means this case shows no benefit from the skill. "
+          "A few runs only show large differences.")
+
+
+if __name__ == "__main__":
+    main()

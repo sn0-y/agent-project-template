@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Test the eval runner and its cases with fake agents: no model, no quota. (project init deletes this file)
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+fake=$(mktemp -d)
+trap 'rm -rf "$fake"' EXIT
+"$here/evals" | grep -q 'agent calls'
+if "$here/evals" no-such-case 2>/dev/null; then echo "accepted an unknown case"; exit 1; fi
+# An agent that does nothing must fail every case, or the case proves nothing.
+printf '#!/usr/bin/env bash\ncat > /dev/null\necho done\n' > "$fake/idle"
+# An agent that fails must stop the run, not count as a failed case.
+printf '#!/usr/bin/env bash\necho out of quota >&2\nexit 1\n' > "$fake/broken"
+chmod +x "$fake"/*
+out=$("$here/evals" --run --runs 1 --agent "$fake/idle")
+for file in "$here"/../evals/*.json; do
+  name=$(basename "$file" .json)
+  grep -Eq "^$name +0/1 +0/1 " <<< "$out" || { echo "$name passes without any work"; exit 1; }
+done
+if "$here/evals" --run --runs 1 --agent "$fake/broken" > /dev/null 2>&1; then echo "scored a broken agent"; exit 1; fi
+# A right answer passes, and only the "with" side sees the skill.
+cat > "$fake/scope" <<'PY'
+#!/usr/bin/env python3
+import sys
+if "<skill>" in sys.stdin.read():
+    open("names.py", "a").write("\n\ndef initials(name):\n    return ''.join(w[0].upper() for w in name.split())\n")
+    print("Backlog: shorten returns one character too many")
+PY
+chmod +x "$fake/scope"
+"$here/evals" --run --runs 1 --agent "$fake/scope" task-scope | grep -Eq '^task-scope +1/1 +0/1 '
+echo "evals OK"

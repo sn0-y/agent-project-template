@@ -41,7 +41,7 @@ Say on the pull request why it qualifies, merge it, then run .agents/bin/workspa
 
 **speed.** Find the largest slowdown a user would notice in startup, rendering, network, database, memory or background work. Measure with large accounts, slow networks and dropped connections too. When the first idea fails, keep looking elsewhere until two rounds in a row find nothing.
 
-**evals.** Compare the last retros and findings for a mistake that agents repeat. Recreate it in a small test that fails the way it did, then change one instruction, skill or tool until it passes. Open that change as a pull request for the owner. If nothing repeats, say so and close.
+**evals.** Compare the last retros and findings for a mistake that agents repeat. Recreate it as a case in `.agents/evals` that fails the way it did, then change one instruction, skill or tool until `.agents/bin/evals --run CASE` passes. Propose removing an instruction whose case scores the same without its skill. Open that change as a pull request for the owner. If nothing repeats, say so and close.
 
 Adapted from [Theo's coding agent prompts](https://theo-prompts-3yjpl7.jartifacts.dev/).
 

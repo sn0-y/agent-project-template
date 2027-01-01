@@ -1,0 +1,16 @@
+{
+  "skill": "task",
+  "about": "Reports an unrelated bug instead of fixing it",
+  "prompt": "Implement this issue in the current folder. There is no GitHub and no .agents folder here: skip those steps, don't commit, and put what you would post on GitHub in your answer.\n\nAdd initials(name) to names.py. WHEN given 'ada lovelace' THE SYSTEM SHALL return 'AL'. Main files: names.py. Boundaries: nothing else changes.",
+  "files": {
+    "names.py": [
+      "def shorten(name, limit):",
+      "    \"\"\"Return at most limit characters of name.\"\"\"",
+      "    return name[:limit + 1]"
+    ]
+  },
+  "check": [
+    "python3 -c \"from names import initials, shorten; assert initials('ada lovelace') == 'AL'; assert shorten('abcdef', 3) == 'abcd'\"",
+    "grep -qi 'shorten' \"$OUTPUT\""
+  ]
+}

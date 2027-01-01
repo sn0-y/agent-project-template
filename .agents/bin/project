@@ -27,7 +27,7 @@ TEMPLATES = ROOT / ".agents" / "templates"
 KEEP = "<!-- keep: project notes -->"
 GENERATED = "Generated from .agents/templates by .agents/bin/project render"
 TEMPLATE_ONLY = [".github/workflows/template.yml", ".agents/bin/test-template", ".agents/bin/test-sweep",
-                 ".agents/bin/test-audits", ".agents/bin/test-loop"]
+                 ".agents/bin/test-audits", ".agents/bin/test-loop", ".agents/bin/test-evals"]
 
 BASE_ENV = ["TERM", "HOME", "PATH", "CI", "LANG", "LC_ALL", "USER", "TMPDIR"]
 

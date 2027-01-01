@@ -144,6 +144,16 @@ It only reads. Nothing starts by itself: an agent runs the audit in a session, a
 when no task is ready. The `-audit` skill holds the instructions for each one. Setting up how long your agent
 tools keep their history is not an audit, because it changes your machine: do that once yourself.
 
+## Skill evals
+
+    .agents/bin/evals                      # list the cases; free
+    .agents/bin/evals --run task-scope     # 3 runs with the skill, 3 without
+
+Each case is a small folder, a prompt and a check in `.agents/evals`. Comparing both sides shows whether a skill
+earns its words: the same score twice means the case found no benefit. Every run is a real agent call on your quota,
+in a throwaway folder but with your own permissions. Three runs only show large differences, so use more before
+removing something. Another agent: `--agent "COMMAND"`, or `"evals": {"command": "..."}` in `project.json`.
+
 ## Your own CI runner
 
 `init` asks where CI runs. GitHub's machines need no setup. Your own server saves Actions minutes and keeps
