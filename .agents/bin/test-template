@@ -53,6 +53,23 @@ assert waves.problems({1: issue("Add (FR-09)")}, "") == []
 assert waves.main_files("### Main files\n\nnone") == [] and waves.main_files("nothing") is None
 PY
 grep -q 'a new look or feel' .agents/skills/demo-app-quick/SKILL.md
+# Every link in a skill or AGENTS.md leads somewhere, and every part is linked from its own skill.
+check_links() { python3 - <<'PY'
+import re
+from pathlib import Path
+slugs = {re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in re.findall(r"(?m)^#+ (.+)$", Path("PROJECT_METHOD.md").read_text())}
+for page in [Path("AGENTS.md"), *Path(".agents/skills").glob("*/*.md")]:
+    text = page.read_text()
+    for link in re.findall(r"\]\(([^)]+)\)", text):
+        if link.startswith("http"): continue
+        name, _, anchor = link.partition("#")
+        assert (page.parent / name).is_file(), f"{page}: {link}"
+        assert not anchor or anchor in slugs, f"{page}: {link}"
+    if page.name not in ("SKILL.md", "AGENTS.md"):
+        assert f"]({page.name})" in (page.parent / "SKILL.md").read_text(), f"{page} is never linked"
+PY
+}
+check_links
 # Notes below the keep line survive a re-render; turning the UI off removes its skill.
 echo "Bun's toMatchObject ignores dates." >> .agents/skills/demo-app-verify/SKILL.md
 python3 - <<'PY'

@@ -234,6 +234,7 @@ def context(cfg):
                    if runner else "ubuntu-latest",
         "ci_setup": yaml_steps(cfg.get("ci", {}).get("setup", [])),
         "generated": f"<!-- {GENERATED}. Add notes below the keep line; they survive rendering. -->",
+        "generated_part": f"<!-- {GENERATED}. Edits here are lost: put notes in SKILL.md. -->",
         "keep": KEEP,
     }
 
@@ -249,6 +250,13 @@ def render(cfg):
         target = ROOT / ".agents/skills" / f"{slug}-{skill}" / "SKILL.md"
         wanted.add(target.parent.name)
         write(target, render_text(template.read_text(), ctx))
+        # Parts an agent opens only when it needs them live in a folder with the skill's name.
+        parts = {p.name: p for p in (TEMPLATES / "skills" / skill).glob("*.md")}
+        for name, source in parts.items():
+            write(target.parent / name, render_text(source.read_text(), ctx))
+        for made in target.parent.glob("*.md"):
+            if made.name != "SKILL.md" and made.name not in parts and GENERATED in made.read_text():
+                made.unlink()
     for folder in (ROOT / ".agents/skills").iterdir():
         skill_file = folder / "SKILL.md"
         if folder.name not in wanted and skill_file.exists() and GENERATED in skill_file.read_text():

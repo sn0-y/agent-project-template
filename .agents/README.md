@@ -59,6 +59,7 @@ clean environment or use a wrapped CLI. Git hooks cannot sanitize a parent proce
 The single place that makes the workflow fit a stack. After editing it run
 `.agents/bin/project render`, which regenerates the skills, `AGENTS.md`, agent hooks and
 `.github/workflows/verify.yml`. Text below a `keep: project notes` line survives rendering.
+A skill's optional parts come from `.agents/templates/skills/SKILL/PART.md`; the skill links each one with the condition for opening it.
 
 | Key | Meaning |
 | --- | --- |

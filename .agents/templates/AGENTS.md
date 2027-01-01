@@ -1,6 +1,9 @@
 # {{name}}
 
-Follow PROJECT_METHOD.md. Any provider may take any ready issue. Work inline, one issue per linked worktree.
+The skills carry the steps of PROJECT_METHOD.md, so don't read it in full. Open a section only when a skill doesn't
+settle something: [where records live](PROJECT_METHOD.md#where-things-live), [roles](PROJECT_METHOD.md#roles),
+[scope changes](PROJECT_METHOD.md#4--build), [task rules](PROJECT_METHOD.md#definition-of-done-and-task-rules),
+[safety](PROJECT_METHOD.md#safety). In a skill, open a linked file only when its condition applies. Any provider may take any ready issue. Work inline, one issue per linked worktree.
 Use {{slug}}-usage at session start, before delegation and after review. Report missing readings.
 Use {{slug}}-define for intake, requirements, design and planning, {{slug}}-quick when the owner asks for a quick
 follow-up milestone, {{slug}}-task for implementation,
