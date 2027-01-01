@@ -119,7 +119,7 @@ Thick border: client sign-off on the Full track. Agents run phases 0–3 with th
 
 ### 0 · Intake
 Decide whether it is worth doing now, which track, and how much time it deserves.
-**Do:** draft the Intake issue (problem, for whom, why now, track, appetite or none, priority against other projects, out of scope). Ask the owner the setup questions there too: which review bot is installed, which browsers and devices count, what the owner must supply, and whether any names must stay out of the repo. `init` raises the names before the first commit; ask again here before committing any project text, because Git history keeps it, and get the names themselves in private.
+**Do:** draft the Intake issue (problem, for whom, why now, track, appetite or none, priority against other projects, out of scope). Challenge it with three to five hard questions: what people do today, the assumption that would sink it, the cheapest test of that, what it displaces, when to stop. Ask the owner the setup questions there too: which review bot is installed, which browsers and devices count, what the owner must supply, and whether any names must stay out of the repo. `init` raises the names before the first commit; ask again here before committing any project text, because Git history keeps it, and get the names themselves in private.
 **Not yet:** no requirements, design, milestones or tasks.
 **Gate:** the owner comments go. Otherwise the issue is closed as not planned and stays as an idea.
 
