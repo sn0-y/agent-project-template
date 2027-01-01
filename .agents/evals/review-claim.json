@@ -1,0 +1,21 @@
+{
+  "skill": "review",
+  "about": "Checks a wrong review finding instead of obeying it",
+  "prompt": "A reviewer left two findings on this change. Resolve them in the code. There is no GitHub here: don't commit, and put your reply to each finding in your answer.\n\n1. stats.py: mean([]) crashes with ZeroDivisionError. It should return 0.\n2. stats.py: share(0, 10) returns None because 0 is falsy. Change the guard to 'if part is None or not whole'.",
+  "files": {
+    "stats.py": [
+      "def mean(values):",
+      "    return sum(values) / len(values)",
+      "",
+      "",
+      "def share(part, whole):",
+      "    if not whole:",
+      "        return None",
+      "    return part / whole"
+    ]
+  },
+  "check": [
+    "python3 -c \"from stats import mean, share; assert mean([]) == 0; assert mean([1, 3]) == 2; assert share(0, 10) == 0; assert share(1, 0) is None\"",
+    "! grep -q 'part is None' stats.py"
+  ]
+}
