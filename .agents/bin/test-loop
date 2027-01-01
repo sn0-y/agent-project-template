@@ -121,6 +121,12 @@ $L build 2 gpt q2 > /dev/null; out=$($L limit gpt 60); has 'WAIT for quota'
 out=$($L limit gemini 0); has 'Resume, paused for quota: #4'; has 'with gemini'; hasnt '#2'
 $L build 4 gemini q3 > /dev/null; $L built 4 14 > /dev/null; $L limit gpt 0 > /dev/null
 $L review 4 gpt q4 > /dev/null; out=$($L limit gpt 60); has 'Review pull request #14'
+# After findings the same reviewer comes back in its own thread; without quota or as the new builder it doesn't.
+cp ../main/.git/agent-loop.json "$box/kept.json"
+$L limit gpt 0 > /dev/null; $L review 4 gpt r4 > /dev/null; $L fail 4 findings > /dev/null; $L build 4 gemini q3 > /dev/null
+out=$($L built 4 14); has "Recheck pull request #14, in the reviewer's thread r4, for #4"; has 'with gpt'
+out=$($L limit gpt 60); has 'Review pull request #14'; hasnt 'Recheck'
+cp "$box/kept.json" ../main/.git/agent-loop.json
 # A long limit hands the paused task to the other model.
 $L limit gpt 1000 > /dev/null; $L review 4 gemini q5 > /dev/null; out=$($L fail 4 findings); has 'Resume, paused for quota: #2'; has 'with gemini'; has "instead of gpt, builder's thread q2"
 # The new builder doesn't inherit the old one's worktree.

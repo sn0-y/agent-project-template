@@ -122,6 +122,12 @@ def plan(state, tasks, settings, now, overlap):
         if kind in {"fix", "resume"}:
             take(kind, number, builder if builder in idle else idle[0])
             continue
+        # The one that found the problems knows the change already: it only has to look at what is new.
+        known = jobs[number].get("reviewer")
+        if known and known != builder and known not in limits:
+            if known in idle:
+                take("recheck", number, known)
+            continue  # busy: it comes back to this
         others = [name for name in idle if name != builder]
         # Another model reviews. The builder's model does it, in a fresh thread, only if no other has quota.
         if others or all(w["name"] == builder or w["name"] in limits for w in settings["workers"]):
@@ -153,6 +159,7 @@ def describe(state, tasks, result, settings):
         model = " or ".join(next(w["models"] for w in settings["workers"] if w["name"] == worker))
         job = state["tasks"].get(str(n), {})
         what = {"build": "Build", "resume": "Resume, paused for quota:", "review": f"Review pull request #{job.get('pr')} for",
+                "recheck": f"Recheck pull request #{job.get('pr')}, in the reviewer's thread {job.get('reviewer_thread')}, for",
                 "fix": f"Fix (attempt {job.get('failures', 0) + 1} of {settings['attempts']}: {job.get('reason')})"}[kind]
         swapped = kind in {"resume", "fix"} and job.get("builder") not in {None, worker}
         instead = f", instead of {job['builder']}" if swapped else ""
@@ -237,6 +244,7 @@ def start(cfg, title):
         git("switch", "--quiet", branch, cwd=ROOT)
     kept = old["tasks"] if old and old["branch"] == branch and not fresh else {}
     for job in kept.values():  # their threads belonged to the loop that ended
+        job.pop("reviewer", None)
         if job["state"] in ACTIVE:
             pause(job)
         elif job["state"] == "parked":  # skipped as long as the issue still has the needs-owner label
@@ -407,6 +415,8 @@ def main(argv):
         elif cmd == "park":
             park(state, n, job, " ".join(args[1:]))
         else:
+            if job["state"] == "reviewing":
+                job.update(reviewer=job["worker"], reviewer_thread=job["thread"])
             job.update(state="failed", failures=job["failures"] + 1, reason=" ".join(args[1:]))
             if job["failures"] >= settings["attempts"]:
                 park(state, n, job, f"failed {job['failures']} times, last: {job['reason']}")
