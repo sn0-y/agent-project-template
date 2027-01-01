@@ -4,7 +4,7 @@ Follow PROJECT_METHOD.md. Any provider may take any ready issue. Work inline, on
 Use {{slug}}-usage at session start, before delegation and after review. Report missing readings.
 Use {{slug}}-define for intake, requirements, design and planning, {{slug}}-quick when the owner asks for a quick
 follow-up milestone, {{slug}}-task for implementation,
-{{slug}}-verify before commits{{#ui}}, {{slug}}-ui-check for screens{{/ui}}, {{slug}}-review for delivery,
+{{slug}}-debug when something fails for an unknown reason, {{slug}}-verify before commits{{#ui}}, {{slug}}-ui-check for screens{{/ui}}, {{slug}}-review for delivery,
 {{slug}}-handoff before pausing unfinished work, {{slug}}-release for release and retro and
 {{slug}}-audit for cleanup between milestones. Use {{slug}}-loop only when the owner starts a build loop.
 

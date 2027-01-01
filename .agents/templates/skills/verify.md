@@ -21,7 +21,7 @@ Paste the summary block into your report unedited.
 | Result | Do |
 | --- | --- |
 | PASS | Nothing |
-| FAIL | Read the named log, fix the cause, run again. If it also fails on the base commit, show that and report it as pre-existing |
+| FAIL | Read the named log, find the cause with {{slug}}-debug unless it is obvious, fix it, run again. If it also fails on the base commit, show that and report it as pre-existing |
 | BLOCKED | Carry on with what doesn't depend on it. Report the task as **not verified**, never as done |
 | NOT RUN | Copy the reason into the report |
 

@@ -174,7 +174,7 @@ in one pass and approved once, with the `-quick` skill.
 
 1. **Pick.** Read the Build gate, epic, spec and the latest Handoff. `.agents/bin/status` lists ready tasks in the open milestone and `.agents/bin/waves` shows which can run side by side. Claim one: label `in-progress` and comment the branch and files you expect to touch.
 2. **Isolate.** `.agents/bin/workspace new BRANCH PATH` removes merged worktrees, creates a linked worktree from the default branch, installs the git hooks for it and starts its own test services. Run `.agents/bin/workspace fast` as a baseline.
-3. **Build.** Map each criterion to evidence. Reproduce bugs before fixing. Test-first where it fits.
+3. **Build.** Map each criterion to evidence. Find the cause of a bug before fixing it. Test-first where it fits.
 4. **Verify.** `.agents/bin/workspace fast` before every commit (the pre-commit hook enforces it), plus the surface checklist in the verify skill. UI changes also get a real-browser check. Results are PASS, FAIL, BLOCKED or NOT RUN, never "should work".
 5. **Deliver.** Commit with `(#issue)`, push, open a PR to the default branch with the evidence table. `Closes #n` only when every criterion has evidence.
 6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; fix or explain each finding; defer only into linked `finding` issues. The PR links its review, or the owner's comment that waives it. A PR isn't handed over while either is still running. The owner can waive the review, never CI.
@@ -238,7 +238,7 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 | Build | Implements one task at a time, writes tests from criteria, verifies, reviews | Reviews and merges PRs |
 | Release, Maintain | Drafts release notes and the retro, updates the spec first for changes | Tags, deploys, signs off, agrees method changes |
 
-**Skills.** `.agents/bin/project init` generates one skill per job, prefixed with the project's short name: `-usage`, `-define`, `-quick`, `-task`, `-verify`, `-ui-check` (projects with a UI), `-review`, `-handoff`, `-release`, `-audit`, `-loop`. They are short on purpose: each step is a sentence an agent can follow without interpretation. Lessons learned go below the keep line of the relevant skill, where re-rendering preserves them.
+**Skills.** `.agents/bin/project init` generates one skill per job, prefixed with the project's short name: `-usage`, `-define`, `-quick`, `-task`, `-verify`, `-ui-check` (projects with a UI), `-review`, `-handoff`, `-release`, `-audit`, `-loop`, `-debug`. They are short on purpose: each step is a sentence an agent can follow without interpretation. Lessons learned go below the keep line of the relevant skill, where re-rendering preserves them.
 
 **Session limits.**
 

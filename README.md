@@ -26,7 +26,7 @@ that an agent shouldn't guess. Then it:
 
 - writes `.agents/project.json`, the one file that adapts the workflow to your stack
 - generates the skills in `.agents/skills/` (linked into `.claude/skills/`):
-  `<prefix>-usage`, `-define`, `-quick`, `-task`, `-verify`, `-review`, `-handoff`, `-release`, `-audit`, `-loop`,
+  `<prefix>-usage`, `-define`, `-quick`, `-task`, `-verify`, `-review`, `-handoff`, `-release`, `-audit`, `-loop`, `-debug`,
   and `-ui-check` if the project has a UI
 - generates `AGENTS.md` (with `CLAUDE.md` and `GEMINI.md` pointing at it), the hook config for
   Claude Code, Codex and Antigravity, and `.github/workflows/verify.yml`

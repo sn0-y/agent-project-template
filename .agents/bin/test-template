@@ -17,7 +17,7 @@ for bot in "" "--review-bot="; do
 done
 python3 .agents/bin/project init --yes --name "Demo App" --stack "$stack" --ui --ui-paths web/ --compose "" --review-bot "coderabbitai[bot]" --no-github
 [[ ! -e .github/workflows/template.yml && ! -e .agents/bin/test-template && ! -e .agents/bin/test-sweep && ! -e .agents/bin/test-audits && ! -e .agents/bin/test-loop ]]
-for skill in usage define quick task verify ui-check review handoff release audit loop; do
+for skill in usage define quick task verify ui-check review handoff release audit loop debug; do
   grep -q "^name: demo-app-$skill$" ".agents/skills/demo-app-$skill/SKILL.md"
 done
 ! grep -rn '{{' AGENTS.md README.md .agents/skills .github/workflows/verify.yml | grep -v '\${{'
