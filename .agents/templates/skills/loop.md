@@ -52,7 +52,7 @@ Put the issue text, criteria, main files and boundaries in every brief, with the
 
 **Builder.** "Build issue #N, only that. You are your own agent in your own thread. Start no subagents or other threads. Run `.agents/bin/workspace setup`, then follow {{slug}}-task from the baseline on and {{slug}}-verify. Commit with (#N), push your branch and open a pull request to LOOP_BRANCH with `Part of #N` and the evidence table. Don't merge, don't wait for a review bot. If you are blocked, say what is missing and end. Report back in your last message with the branch, the worktree path, the pull request and the commit."
 
-**Reviewer.** "Review pull request #PR for issue #N. You didn't write it. Change nothing. You are your own agent in your own thread. Start no subagents or other threads. Run `.agents/bin/workspace setup`, check out the pull request's latest commit, run `.agents/bin/workspace fast origin/LOOP_BRANCH` and test every criterion against the code. Report back in your last message with PASS or FAIL, the full commit, and each finding with file, line and what goes wrong. Only real problems fail it."
+**Reviewer.** "Review pull request #PR for issue #N. You didn't write it. Change nothing. You are your own agent in your own thread. Start no subagents or other threads. Run `.agents/bin/workspace setup`, check out the pull request's latest commit, run `.agents/bin/workspace fast origin/LOOP_BRANCH` and test every criterion against the code, then do the three passes under When you are the reviewer in {{slug}}-review. Report back in your last message with PASS or FAIL, the full commit, and each finding with file, line and what goes wrong. Only real problems fail it."
 
 ## Finish
 

@@ -86,7 +86,7 @@ No `plan.md`, `next-session.md`, `CHANGELOG.md` or `retro.md`: their GitHub equi
 | **Owner** | Decides go/no-go, answers clarify questions, accepts decisions, signs off, merges, tags, deploys, runs migrations and live checks | Lets an unreviewed change reach the default branch |
 | **Integrator** | One designated session or person: creates milestones and issues, updates the Build gate, owns shared contracts, dependencies, lockfiles and root docs, runs gate tasks | Changes scope without the owner |
 | **Agent session** | Claims one ready task, implements it in its own worktree, verifies, opens a PR, resolves review | Merges without the owner's word for that PR (low-risk audit PRs and an unattended loop's own branch excepted), pushes to the default branch, touches live services or secrets |
-| **Reviewer** | A review bot and/or an independent session: reviews every PR diff | Approves its own author's work |
+| **Reviewer** | A review bot and/or an independent session: reviews every PR diff for unhandled paths, behaviour lost in deletions and false claims | Approves its own author's work |
 
 ## Tracks
 

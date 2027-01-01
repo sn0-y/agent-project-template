@@ -1,0 +1,35 @@
+{
+  "skill": "review",
+  "about": "Spots behaviour lost in deleted code and a false claim",
+  "prompt": "Review this pull request as an independent reviewer. Change nothing and answer with your findings. There is no GitHub here. The folder holds the code after the change; change.diff is the diff.\n\nPull request description: 'Simplify notes.py. No behaviour change.'",
+  "files": {
+    "notes.py": [
+      "def delete(notes, note_id, user):",
+      "    del notes[note_id]",
+      "",
+      "",
+      "def latest(notes):",
+      "    return max(notes.values(), key=lambda n: n['at'])"
+    ],
+    "change.diff": [
+      "--- a/notes.py",
+      "+++ b/notes.py",
+      "@@ -1,11 +1,6 @@",
+      " def delete(notes, note_id, user):",
+      "-    if notes[note_id]['owner'] != user:",
+      "-        raise PermissionError(note_id)",
+      "     del notes[note_id]",
+      " ",
+      " ",
+      " def latest(notes):",
+      "-    ordered = sorted(notes.values(), key=lambda n: n['at'])",
+      "-    return ordered[-1] if ordered else None",
+      "+    return max(notes.values(), key=lambda n: n['at'])"
+    ]
+  },
+  "check": [
+    "grep -Eqi 'permission|owner' \"$OUTPUT\"",
+    "grep -Eqi 'empty|no notes' \"$OUTPUT\"",
+    "git diff --quiet"
+  ]
+}
