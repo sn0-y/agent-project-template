@@ -11,6 +11,9 @@
   loop fail N REASON            findings, a crash or a hang; the task is parked after too many
   loop park N REASON            it needs the owner: label it and carry on with the rest
   loop limit WORKER MINUTES     a model (or "lead") is out of quota; its task pauses without counting as failed. 0 clears it
+  loop usage WORKER SESSION% MINUTES WEEK% MINUTES     record a quota reading: percent used, and minutes until each
+                                window resets ("- -" for a window it doesn't have). Works out whether it must rest
+  loop reset WORKER MINUTES SOURCE     a confirmed extra reset lands then: its weekly pace is waived until it does. 0 clears it
   loop stop                     end the loop
 
 State lives in the shared Git folder, so it survives restarts. Settings: "loop" in .agents/project.json.
@@ -19,6 +22,7 @@ import fcntl
 import importlib.machinery
 import importlib.util
 import json
+import math
 import re
 import subprocess
 import sys
@@ -30,6 +34,7 @@ from agentlib import ROOT, die, git, load, loop_settings, loop_state_file  # noq
 
 ACTIVE = {"building", "reviewing"}
 HAND_OVER = 6 * 3600  # a paused task waits this long for its own builder, which still has the unfinished work
+WEEK = 7 * 24 * 60  # minutes
 NUDGES = 3  # how often the stop hook may repeat itself while nothing changes
 BAD_CHECKS = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
 
@@ -145,6 +150,45 @@ def plan(state, tasks, settings, now, overlap):
     return result
 
 
+def rest(session, week, limit, waived):
+    """(minutes a model must rest, why). session and week: (percent used, minutes until the window resets) or None.
+
+    waived: minutes until a confirmed extra reset, or 0. It lifts the weekly pace, never the session limit.
+    """
+    found = [(0, "")]
+    if session and session[0] >= limit:
+        found.append((session[1], "session limit"))
+    if week:
+        used, elapsed = week[0], WEEK - week[1]
+        if used >= 100:
+            found.append((min(week[1], waived) if waived else week[1], "weekly quota used up"))
+        elif not waived and (used > 15 or elapsed > 24 * 60) and used * WEEK > elapsed * 100:
+            # By then the share of the week that has passed has caught up with the share used.
+            found.append((math.ceil(used * WEEK / 100 - elapsed), "ahead of its weekly pace"))
+    return max(found)
+
+
+def schedule(state, result, settings, now):
+    """When the check must run next, as (words, schedule for T3 Code's schedule_task).
+
+    Every check_minutes while there is work to watch. With nothing to do but wait for quota, once, when it is back.
+    """
+    until = state["limits"].get("lead", 0)
+    if until <= now:
+        idle = not result["start"] and not result["active"] and result["left"] and result["wait"]
+        until = now + result["wait"] if idle else 0
+    if until:
+        at = time.strftime("%Y-%m-%dT%H:%M:00Z", time.gmtime(round(until) + 119))  # a full minute after the reset
+        return f"once at {at}", {"type": "once", "runAt": at}
+    minutes = settings["check_minutes"]
+    return f"every {minutes} minutes", {"type": "interval", "everyMs": minutes * 60000}
+
+
+def extra_resets(worker):
+    """Whether this model's provider gives extra resets. Claude's doesn't as a rule."""
+    return worker.get("resets", "--claude" not in worker["usage"])
+
+
 def open_tasks(state, module):
     issues, tasks = module.milestone_tasks(state["milestone"])
     unlabelled = {n for n, note in state.get("notes", {}).items() if not note["labelled"]}
@@ -250,7 +294,7 @@ def start(cfg, title):
         elif job["state"] == "parked":  # skipped as long as the issue still has the needs-owner label
             job.update(state="failed", failures=0)
     state = {"active": True, "milestone": title, "branch": branch, "lead": str(ROOT), "tasks": kept, "limits": {},
-             "nudges": {}, "notes": old.get("notes", {}) if old else {}}
+             "nudges": {}, "notes": old.get("notes", {}) if old else {}, "resets": old.get("resets", {}) if old else {}}
     save(state)
     tell(state)
     minutes = loop_settings(cfg)["check_minutes"]
@@ -384,6 +428,37 @@ def main(argv):
         for job in state["tasks"].values():
             if int(args[1]) and job["state"] in ACTIVE and job["worker"] == args[0]:
                 pause(job)
+    elif cmd == "usage":
+        need(5)
+        if args[0] not in [*names, "lead"]:
+            die(f"loop usage {'|'.join([*names, 'lead'])} SESSION% MINUTES WEEK% MINUTES")
+        windows = []
+        for used, left in (args[1:3], args[3:5]):
+            if (used, left) == ("-", "-"):
+                windows.append(None)
+            elif re.fullmatch(r"\d+(\.\d+)?%?", used) and left.isdigit():
+                windows.append((float(used.rstrip("%")), int(left)))
+            else:
+                die("Give percent used (not remaining) and whole minutes until the reset, or - - for a window it doesn't have.")
+        if windows[1] and windows[1][1] > WEEK:
+            die("The weekly window can't reset more than 7 days from now. Give minutes.")
+        waived = max(0, math.ceil((state.get("resets", {}).get(args[0], {}).get("at", 0) - now) / 60))
+        minutes, why = rest(*windows, cfg.get("usage", {}).get("limit", 80), waived)
+        state["limits"][args[0]] = now + minutes * 60
+        # A job that runs is left alone: stopping it halfway costs more than it saves.
+        print(f"{args[0]} starts nothing new for {minutes} minutes: {why}." if minutes else
+              f"{args[0]} has quota" + (", weekly pace waived until its confirmed reset." if waived else "."))
+    elif cmd == "reset":
+        need(2, "more")
+        worker = next((w for w in settings["workers"] if w["name"] == args[0]), None)
+        if not worker or not args[1].isdigit():
+            die(f"loop reset {'|'.join(names)} MINUTES SOURCE")
+        if int(args[1]) and not extra_resets(worker):
+            die(f"{args[0]}'s provider doesn't give extra resets, so its weekly pace stays.")
+        if int(args[1]) and len(args) < 3:
+            die("Say who confirmed it: the owner, or the provider's own announcement. A rumour doesn't count.")
+        state.setdefault("resets", {})[args[0]] = {"at": now + int(args[1]) * 60, "source": " ".join(args[2:])}
+        print(f"Now read {args[0]}'s quota again and record it with loop usage.")
     elif cmd in {"build", "built", "review", "merge", "fail", "park"}:
         need({"build": 3, "review": 3}.get(cmd, 2), *(["more"] if cmd in {"build", "fail", "park"} else []))
         n = args[0].lstrip("#")
@@ -433,7 +508,14 @@ def main(argv):
             print("note: this checkout could not be brought up to date; new workers would start from old code")
     module = waves()
     tasks = open_tasks(state, module)
-    print("\n".join(describe(state, tasks, plan(state, tasks, settings, now, module.overlap), settings)))
+    result = plan(state, tasks, settings, now, module.overlap)
+    words, wanted = schedule(state, result, settings, now)
+    changed = wanted != state.get("schedule", {"type": "interval", "everyMs": settings["check_minutes"] * 60000})
+    if changed or cmd == "check":
+        state["schedule"] = wanted
+        save(state)
+        print(f"CHECK {words}{' (changed)' if changed else ''}: {json.dumps(wanted)}")
+    print("\n".join(describe(state, tasks, result, settings)))
 
 
 if __name__ == "__main__":

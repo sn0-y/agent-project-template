@@ -79,7 +79,7 @@ A skill's optional parts come from `.agents/templates/skills/SKILL/PART.md`; the
 | `ui` | `enabled` adds the `-ui-check` skill; `paths`, `widths`, `browsers` (the only ones checked) |
 | `review` | `bot` login that reviews PRs (`none`: human or fresh-session review; blank: undecided, and `status` warns if a bot comments), `rerun` comment, `local` command that reviews the branch when the bot doesn't |
 | `audits` | `merge` (default true): agents may merge their own low-risk audit PRs. Optional limits: `full_minutes` (10), `reruns` in 30 days (3), `open_items` (25), `stale_days` (30), `changed_lines` (3000), `again_days` (30) |
-| `loop` | The unattended loop. `workers[]`: `name`, `models` (names to look for, best first), `usage` (flag of the quota command, or a whole command such as `agy usage`). `max_active` (2) workers at once, `check_minutes` (30), `attempts` (3) before a task is parked. Without this key the defaults apply |
+| `loop` | The unattended loop. `workers[]`: `name`, `models` (names to look for, best first), `usage` (flag of the quota command, or a whole command such as `agy usage`), `resets` (false if its provider gives no extra resets; the default for Claude). `max_active` (2) workers at once, `check_minutes` (30) between checks while there is work; when everything waits for quota the check runs once, when it is back, `attempts` (3) before a task is parked. Without this key the defaults apply |
 | `usage` | Quota command and session limit percent |
 
 Example services block for Postgres:
@@ -142,6 +142,7 @@ Then open a Claude thread in a linked worktree, with a permission mode that does
 
     .agents/bin/loop check     # what runs, how long it has been quiet, what comes next
     .agents/bin/loop stop      # end it; loop start on the same milestone resumes
+    .agents/bin/loop reset gpt 600 "OpenAI announcement"     # a confirmed extra reset in 10 hours: no weekly pace until then
 
 Pressing Stop in T3 Code only pauses the loop: the next check starts it again. Tell the lead to stop the loop, or run `loop stop`.
 In a project set up before the loop existed, run `.agents/bin/project render` and merge the result first, so CI also runs on `loop/**`.

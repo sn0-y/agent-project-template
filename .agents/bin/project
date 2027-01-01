@@ -31,7 +31,7 @@ KEEP = "<!-- keep: project notes -->"
 GENERATED = "Generated from .agents/templates by .agents/bin/project render"
 TEMPLATE_ONLY = [".github/workflows/template.yml", ".agents/bin/test-template", ".agents/bin/test-sweep",
                  ".agents/bin/test-audits", ".agents/bin/test-loop", ".agents/bin/test-evals",
-                 ".agents/bin/test-update", ".agents/bin/test-spec"]
+                 ".agents/bin/test-update", ".agents/bin/test-spec", ".agents/bin/test-pace"]
 SOURCE = "https://github.com/sn0-y/agent-project-template"
 RECORD = ROOT / ".agents" / "template.json"
 # What the template owns in a project. Everything else belongs to the project, and update never touches it.

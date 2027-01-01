@@ -29,7 +29,9 @@ You are the lead. You pick, brief, check and merge into the loop branch; you don
 
 Run `.agents/bin/loop next` and do what it prints. It repeats that after every other loop command.
 
-- **START Build.** Read the worker's quota with {{slug}}-usage, or see above if it runs on another machine. At the limit, run `loop limit WORKER MINUTES` until its reset. Otherwise claim the issue, launch its thread with the builder brief, then run `loop build N WORKER THREAD PATH`. Leave out PATH if you don't know it.
+- **Before any START,** read that worker's quota with {{slug}}-usage and record it with `loop usage`. Go on only if the START is still there.
+- **CHECK … (changed).** Update the scheduled check first: `schedule_task` with its `scheduledTaskId` and the `schedule` printed. It runs every {{loop_minutes}} minutes while there is work to watch, and once at the right time when everything waits for quota.
+- **START Build.** Claim the issue, launch its thread with the builder brief, then run `loop build N WORKER THREAD PATH`. Leave out PATH if you don't know it.
 - **Builder finished.** Check that the pull request exists and targets the loop branch, then `loop built N PR`.
 - **START Review.** Launch a new thread with the reviewer brief, never one that was used before, then `loop review N WORKER THREAD`.
 - **START Recheck.** Send the recheck brief to the thread it names with `t3_thread_send`, then `loop review N WORKER THREAD`. If that thread is gone, launch a new one with the reviewer brief.
@@ -39,11 +41,11 @@ Run `.agents/bin/loop next` and do what it prints. It repeats that after every o
 - **WAIT.** End your turn. Finished workers and the check wake you. Never poll or sleep.
 - **FINISH,** or the owner tells you to stop. Follow [finish.md](finish.md).
 
-Never ask the owner in the middle. If the spec doesn't answer something, use a placeholder when the task can go on, otherwise `loop park N REASON`, and carry on with the rest. At your own session limit, run `loop limit lead MINUTES` until the reset and end your turn.
+Never ask the owner in the middle. If the spec doesn't answer something, use a placeholder when the task can go on, otherwise `loop park N REASON`, and carry on with the rest. Record your own quota with `loop usage lead` at every check. When it says you must rest, update the check as above and end your turn.
 
-## The check, every {{loop_minutes}} minutes
+## The check
 
-Run `.agents/bin/loop check`. For each line that says LOOK, read that thread once with `t3_thread_read` and decide: working, waiting, out of quota, or stuck. A worker that finished without waking you: act on its last message. Stop a stuck one with `t3_thread_interrupt` (`stop: true`) before `loop fail`. Keep this short: no report when all is well.
+Run `.agents/bin/loop check`. Make sure the scheduled check matches its CHECK line; a check that ran once is used up, so set the next one. For each line that says LOOK, read that thread once with `t3_thread_read` and decide: working, waiting, out of quota, or stuck. A worker that finished without waking you: act on its last message. Stop a stuck one with `t3_thread_interrupt` (`stop: true`) before `loop fail`. Keep this short: no report when all is well.
 
 ## Briefs
 

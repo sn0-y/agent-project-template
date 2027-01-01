@@ -115,6 +115,17 @@ out=$($L limit gemini 90); has 'WAIT for quota'
 hook
 $L limit gemini 0 > /dev/null; out=$($L limit gpt 0); has 'START'
 out=$($L limit lead 30); has 'WAIT for quota'; $L limit lead 0 > /dev/null
+# The check follows: once when quota is back, every 30 minutes as soon as there is work again.
+$L limit gpt 60 > /dev/null; out=$($L limit gemini 90); has 'CHECK once at'; has '"type": "once"'
+out=$($L next); hasnt 'CHECK'; out=$($L check); has 'CHECK once at'; hasnt '(changed)'
+out=$($L limit gpt 0); has 'CHECK every 30 minutes (changed)'; has '"everyMs": 1800000'; $L limit gemini 0 > /dev/null
+# Weekly pace: 50% used after 1 of 7 days means a rest, unless an extra reset is confirmed. The session limit stays.
+out=$($L usage gpt 10 200 50 8640); has 'gpt starts nothing new for 3600 minutes: ahead of its weekly pace'; hasnt 'with gpt'
+no $L reset gpt 600; has 'who confirmed it'
+$L reset gpt 600 the owner > /dev/null; out=$($L usage gpt 10 200 50 8640); has 'weekly pace waived'; has 'with gpt'
+out=$($L usage gpt 80% 200 50 8640); has 'for 200 minutes: session limit'
+$L reset gpt 0 > /dev/null; out=$($L usage gpt - - 50 8640); has 'weekly pace'; no $L usage gpt 10 2h 50 8640; has 'whole minutes'
+out=$($L usage gpt 10 200 10 8640); has 'gpt has quota.'
 # A worker that ends at its quota frees its slot, keeps its task and loses no attempt.
 $L build 4 gemini q1 > /dev/null; out=$($L limit gemini 60); hasnt '#4'; has 'Build #2'; has 'with gpt'
 $L build 2 gpt q2 > /dev/null; out=$($L limit gpt 60); has 'WAIT for quota'

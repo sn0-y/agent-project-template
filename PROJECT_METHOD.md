@@ -191,9 +191,9 @@ One lead session runs it with a small pool of other models (`loop` in `.agents/p
 - **Its own branch.** Task pull requests go to `loop/<milestone>` and the lead merges them there. The owner reviews one pull request from that branch to the default branch, and only the owner merges it.
 - **Few workers.** One job per model, two at once by default, reviewers included. Each worker is a separate agent in its own thread that reports back to the lead, never a subagent, and starts none itself.
 - **A different model reviews.** The builder's own model reviews, in a fresh session, only when no other has quota left. Fixes go back to the same reviewer, which looks only at what changed; the final pull request gets a fresh one.
-- **It keeps going.** `.agents/bin/loop next` names the next step, the stop hook holds the lead while there is one, and a check every 30 minutes finds stuck workers and starts the lead again.
+- **It keeps going.** `.agents/bin/loop next` names the next step, the stop hook holds the lead while there is one, and a scheduled check finds stuck workers and starts the lead again: every 30 minutes while there is work, or once at the right time when everything waits for quota.
 - **It parks, it doesn't ask.** A task that needs the owner, or fails three times, gets `needs-owner` and the loop goes on with the rest.
-- **It ends** when nothing is left that it can do. Quota limits pause it.
+- **It ends** when nothing is left that it can do. Session limits and the weekly pace pause it. The pace is waived for a model only until a confirmed extra reset lands.
 
 ## Audits
 
