@@ -1,19 +1,23 @@
 # {{name}}
 
-Follow PROJECT_METHOD.md. Any provider may take any ready issue. Work inline, one issue per linked worktree.
+The skills carry the steps of PROJECT_METHOD.md, so don't read it in full. Open a section only when a skill doesn't
+settle something: [where records live](PROJECT_METHOD.md#where-things-live), [roles](PROJECT_METHOD.md#roles),
+[scope changes](PROJECT_METHOD.md#4--build), [task rules](PROJECT_METHOD.md#definition-of-done-and-task-rules),
+[safety](PROJECT_METHOD.md#safety). In a skill, open a linked file only when its condition applies. Any provider may take any ready issue. Work inline, one issue per linked worktree.
 Use {{slug}}-usage at session start, before delegation and after review. Report missing readings.
 Use {{slug}}-define for intake, requirements, design and planning, {{slug}}-quick when the owner asks for a quick
 follow-up milestone, {{slug}}-task for implementation,
-{{slug}}-verify before commits{{#ui}}, {{slug}}-ui-check for screens{{/ui}}, {{slug}}-review for delivery,
-{{slug}}-handoff before pausing unfinished work, {{slug}}-release for release and retro and
+{{slug}}-debug when something fails for an unknown reason, {{slug}}-verify before commits{{#ui}}, {{slug}}-ui-check for screens{{/ui}}, {{slug}}-review for delivery,
+{{slug}}-converge before a milestone's final gate task, {{slug}}-handoff before pausing unfinished work, {{slug}}-release for release and retro and
 {{slug}}-audit for cleanup between milestones. Use {{slug}}-loop only when the owner starts a build loop.
 
 GitHub on {{repo}} tracks all work from intake to retro: milestones are the plan, issues the
 tasks and decisions, comments the claims, sign-offs and handoffs. The pinned Build gate controls
 product scope and names the current phase: do only that phase's work, then stop for the owner.
-Only the designated integrator updates it. Read docs/requirements.md,
-docs/design.md, accepted ADRs in docs/decisions and open decision issues. The spec changes
-before the code. Ask on spec conflicts or contract changes. Don't invent facts; ask the owner.
+Only the designated integrator updates it. Read only what your task names:
+`.agents/bin/spec ID...` prints a requirement with its limits and lists the design sections around it. Open the
+sections and accepted ADRs your change touches, and check open decision issues. Read docs/requirements.md or
+docs/design.md in full only to plan, converge or change the spec. The spec changes before the code. Ask on spec conflicts or contract changes. Don't invent facts; ask the owner.
 Ask to clarify what is unclear, not to confirm what the owner already said.
 
 Start with .agents/bin/workspace new BRANCH PATH. Before starting a session in another worktree

@@ -59,6 +59,7 @@ clean environment or use a wrapped CLI. Git hooks cannot sanitize a parent proce
 The single place that makes the workflow fit a stack. After editing it run
 `.agents/bin/project render`, which regenerates the skills, `AGENTS.md`, agent hooks and
 `.github/workflows/verify.yml`. Text below a `keep: project notes` line survives rendering.
+A skill's optional parts come from `.agents/templates/skills/SKILL/PART.md`; the skill links each one with the condition for opening it.
 
 | Key | Meaning |
 | --- | --- |
@@ -78,7 +79,7 @@ The single place that makes the workflow fit a stack. After editing it run
 | `ui` | `enabled` adds the `-ui-check` skill; `paths`, `widths`, `browsers` (the only ones checked) |
 | `review` | `bot` login that reviews PRs (`none`: human or fresh-session review; blank: undecided, and `status` warns if a bot comments), `rerun` comment, `local` command that reviews the branch when the bot doesn't |
 | `audits` | `merge` (default true): agents may merge their own low-risk audit PRs. Optional limits: `full_minutes` (10), `reruns` in 30 days (3), `open_items` (25), `stale_days` (30), `changed_lines` (3000), `again_days` (30) |
-| `loop` | The unattended loop. `workers[]`: `name`, `models` (names to look for, best first), `usage` (flag of the quota command, or a whole command such as `agy usage`). `max_active` (2) workers at once, `check_minutes` (30), `attempts` (3) before a task is parked. Without this key the defaults apply |
+| `loop` | The unattended loop. `workers[]`: `name`, `models` (names to look for, best first), `usage` (flag of the quota command, or a whole command such as `agy usage`), `resets` (false if its provider gives no extra resets; the default for Claude). `max_active` (2) workers at once, `check_minutes` (30) between checks while there is work; when everything waits for quota the check runs once, when it is back, `attempts` (3) before a task is parked, `claude_reserve` (15) percent of Claude's week the loop never uses; the other models have none. Without this key the defaults apply |
 | `usage` | Quota command and session limit percent |
 
 Example services block for Postgres:
@@ -115,6 +116,15 @@ healthcheck:
 - **CI:** PRs run the fast gate against the PR base. Default branch pushes and manual runs use the full gate.
   Require a passing full run on the milestone commit before closing or releasing it.
 
+## Reading the spec
+
+    .agents/bin/spec FR-03 NFR-01     # the requirements, their limits, and the design sections around them
+    .agents/bin/spec design.md:120    # one section
+    .agents/bin/spec                  # every heading, with its line and rough size in tokens
+
+Agents use this instead of opening whole files. In one project the spec and design had grown to 50,000 tokens; a small
+fix needed 300 of them plus one design section, but its agent had read everything.
+
 ## Unattended loop
 
 Works through the open milestone overnight, in [T3 Code](https://github.com/pingdotgg/t3code). Claude leads; Gemini and GPT build and
@@ -132,6 +142,7 @@ Then open a Claude thread in a linked worktree, with a permission mode that does
 
     .agents/bin/loop check     # what runs, how long it has been quiet, what comes next
     .agents/bin/loop stop      # end it; loop start on the same milestone resumes
+    .agents/bin/loop reset gpt 600 "OpenAI announcement"     # a confirmed extra reset in 10 hours: no weekly pace until then
 
 Pressing Stop in T3 Code only pauses the loop: the next check starts it again. Tell the lead to stop the loop, or run `loop stop`.
 In a project set up before the loop existed, run `.agents/bin/project render` and merge the result first, so CI also runs on `loop/**`.
@@ -143,6 +154,31 @@ In a project set up before the loop existed, run `.agents/bin/project render` an
 It only reads. Nothing starts by itself: an agent runs the audit in a session, after a milestone closes or
 when no task is ready. The `-audit` skill holds the instructions for each one. Setting up how long your agent
 tools keep their history is not an audit, because it changes your machine: do that once yourself.
+
+## Updating the template
+
+From a clean linked worktree, so the update becomes a normal pull request:
+
+    .agents/bin/project update              # newest version; --ref picks a branch or tag
+
+It replaces template files you never changed, keeps the ones you did and puts their new versions in
+`tmp/template-update` to merge by hand. It never touches `project.json`, your spec, design, skills' notes or README,
+and it renders and runs nothing: read `git diff` first, then run `.agents/bin/project render`.
+
+`.agents/template.json` records what came from the template; commit it. A project set up before this command existed
+has no record: copy the new `.agents/bin/project` in by hand once, commit it, and run
+`.agents/bin/project update --overwrite`. That replaces your own edits to template files too, so put back the ones you
+want from `git diff` before committing.
+
+## Skill evals
+
+    .agents/bin/evals                      # list the cases; free
+    .agents/bin/evals --run task-scope     # 3 runs with the skill, 3 without
+
+Each case is a small folder, a prompt and a check in `.agents/evals`. Comparing both sides shows whether a skill
+earns its words: the same score twice means the case found no benefit. Every run is a real agent call on your quota,
+in a throwaway folder but with your own permissions. Three runs only show large differences, so use more before
+removing something. Another agent: `--agent "COMMAND"`, or `"evals": {"command": "..."}` in `project.json`.
 
 ## Your own CI runner
 

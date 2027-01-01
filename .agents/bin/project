@@ -4,12 +4,14 @@
   project init [options]   ask about the project, write .agents/project.json, render, set up GitHub
   project render           regenerate skills, hooks, AGENTS.md and CI from .agents/project.json
   project github           create labels, the pinned Build gate and the Intake issue (idempotent)
+  project update           bring in a newer template; files you changed stay yours
   project runner           check the self-hosted CI runner; --host installs one, --label picks where CI runs
 
 Edit .agents/project.json when the stack changes (checks, services, guards) and run render again.
 Text below a "keep: project notes" line in a generated file survives rendering.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -17,6 +19,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -27,7 +30,13 @@ TEMPLATES = ROOT / ".agents" / "templates"
 KEEP = "<!-- keep: project notes -->"
 GENERATED = "Generated from .agents/templates by .agents/bin/project render"
 TEMPLATE_ONLY = [".github/workflows/template.yml", ".agents/bin/test-template", ".agents/bin/test-sweep",
-                 ".agents/bin/test-audits", ".agents/bin/test-loop"]
+                 ".agents/bin/test-audits", ".agents/bin/test-loop", ".agents/bin/test-evals",
+                 ".agents/bin/test-update", ".agents/bin/test-spec", ".agents/bin/test-pace"]
+SOURCE = "https://github.com/sn0-y/agent-project-template"
+RECORD = ROOT / ".agents" / "template.json"
+# What the template owns in a project. Everything else belongs to the project, and update never touches it.
+OWNED = re.compile(r"\.agents/(bin|templates|evals)/.+|\.agents/README\.md|PROJECT_METHOD\.md"
+                   r"|\.github/ISSUE_TEMPLATE/.+|\.github/pull_request_template\.md")
 
 BASE_ENV = ["TERM", "HOME", "PATH", "CI", "LANG", "LC_ALL", "USER", "TMPDIR"]
 
@@ -204,7 +213,7 @@ def context(cfg):
     loop = loop_settings(cfg)
     return {
         "loop_active": loop["max_active"], "loop_minutes": loop["check_minutes"], "loop_ms": loop["check_minutes"] * 60000,
-        "loop_attempts": loop["attempts"],
+        "loop_attempts": loop["attempts"], "claude_reserve": loop["claude_reserve"],
         "loop_pool": "; ".join(f"{w['name']} is {' or, if that is missing, '.join(w['models'])} (quota: {w['usage']})"
                                for w in loop["workers"]),
         "name": cfg["name"], "slug": cfg["slug"],
@@ -225,6 +234,7 @@ def context(cfg):
                    if runner else "ubuntu-latest",
         "ci_setup": yaml_steps(cfg.get("ci", {}).get("setup", [])),
         "generated": f"<!-- {GENERATED}. Add notes below the keep line; they survive rendering. -->",
+        "generated_part": f"<!-- {GENERATED}. Edits here are lost: put notes in SKILL.md. -->",
         "keep": KEEP,
     }
 
@@ -240,6 +250,13 @@ def render(cfg):
         target = ROOT / ".agents/skills" / f"{slug}-{skill}" / "SKILL.md"
         wanted.add(target.parent.name)
         write(target, render_text(template.read_text(), ctx))
+        # Parts an agent opens only when it needs them live in a folder with the skill's name.
+        parts = {p.name: p for p in (TEMPLATES / "skills" / skill).glob("*.md")}
+        for name, source in parts.items():
+            write(target.parent / name, render_text(source.read_text(), ctx))
+        for made in target.parent.glob("*.md"):
+            if made.name != "SKILL.md" and made.name not in parts and GENERATED in made.read_text():
+                made.unlink()
     for folder in (ROOT / ".agents/skills").iterdir():
         skill_file = folder / "SKILL.md"
         if folder.name not in wanted and skill_file.exists() and GENERATED in skill_file.read_text():
@@ -397,6 +414,74 @@ def runner(cfg, host=None):
     die(f"Runner {label} is installed but not online yet. Check it with .agents/bin/project runner")
 
 
+# ---------------------------------------------------------------- template updates
+
+def owned(folder):
+    """{path: hash} of the template's files in a checkout of the template or of a project."""
+    found = {}
+    for top in (".agents", ".github", "PROJECT_METHOD.md"):
+        for path in [folder / top, *(folder / top).rglob("*")]:
+            name = path.relative_to(folder).as_posix()
+            if (OWNED.fullmatch(name) and name not in TEMPLATE_ONLY and "__pycache__" not in name
+                    and path.is_file() and not path.is_symlink()):
+                found[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return found
+
+
+def record(files, source, commit):
+    RECORD.write_text(json.dumps({"source": source, "commit": commit, "files": dict(sorted(files.items()))}, indent=2) + "\n")
+
+
+def update(args):
+    """Replace template files this project never changed. Runs nothing from the new version."""
+    if git_out("status", "--porcelain"):
+        die("Commit or move your changes first, so the update can be reviewed and undone.")
+    old = json.loads(RECORD.read_text()) if RECORD.exists() else {"source": SOURCE, "files": {}}
+    source = args.source or old["source"]
+    with tempfile.TemporaryDirectory() as folder:
+        new = Path(folder) / "template"
+        command = ["git", "clone", "--quiet", "--depth", "1", *(["--branch", args.ref] if args.ref else []), "--", source, str(new)]
+        if subprocess.run(command).returncode:
+            die(f"Could not get the template from {source}")
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=new, text=True).strip()
+        theirs, mine, before = owned(new), owned(ROOT), old["files"]
+        if ".agents/bin/project" not in theirs:
+            die(f"{source} is not this template.")
+        changed, kept, removed = [], [], []
+        for name, digest in theirs.items():
+            if mine.get(name) == digest or before.get(name) == digest:
+                continue  # already the same, or the template didn't change it since the last update
+            new_here = name not in mine and name not in before
+            if new_here or args.overwrite or (name in mine and mine[name] == before.get(name)):
+                (ROOT / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(new / name, ROOT / name)
+                changed.append(name)
+            else:
+                copy = ROOT / "tmp/template-update" / name
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(new / name, copy)
+                kept.append(name)
+        for name in sorted(set(before) - set(theirs)):
+            # Only files nobody edited, and never issue forms.
+            if name in mine and mine[name] == before[name] and name.startswith(".agents/"):
+                (ROOT / name).unlink()
+                removed.append(name)
+    record(theirs, source, commit)
+    for title, names in (("Updated", changed), ("Removed", removed),
+                         ("Kept yours; the new version is in tmp/template-update", kept)):
+        if names:
+            print(f"{title}:\n  " + "\n  ".join(names))
+    if not changed + removed + kept:
+        print("Already up to date.")
+        return
+    print("""
+Nothing was rendered or committed. Next:
+  1. Read git diff: these scripts run on your machine.
+  2. Merge the files that were kept by hand, if you want their changes.
+  3. Run .agents/bin/project render and .agents/bin/test-hooks, then open a pull request.
+Settings in .agents/project.json, such as guard.deny, are yours and were not changed.""")
+
+
 # ---------------------------------------------------------------- init
 
 def save(cfg):
@@ -500,6 +585,7 @@ def init(args):
     render(cfg)
     for leftover in TEMPLATE_ONLY:
         (ROOT / leftover).unlink(missing_ok=True)
+    record(owned(ROOT), SOURCE, "")
     readme = TEMPLATES / "README.md"
     write(ROOT / "README.md", render_text(readme.read_text(), context(cfg)))
 
@@ -569,6 +655,10 @@ def main():
     p.add_argument("--force", action="store_true", help="overwrite an existing project.json")
     sub.add_parser("render", help="regenerate from .agents/project.json")
     sub.add_parser("github", help="labels, Build gate and Intake issue")
+    p = sub.add_parser("update", help="bring in a newer template")
+    p.add_argument("--source", help="template to use: a Git URL or a folder")
+    p.add_argument("--ref", help="branch or tag (default: the template's default branch)")
+    p.add_argument("--overwrite", action="store_true", help="also replace files you changed; see them in git diff")
     p = sub.add_parser("runner", help="check or install the self-hosted CI runner")
     p.add_argument("--host", help="install it: 'this' machine, or USER@SERVER over SSH")
     p.add_argument("--label", help="run CI on the runner with this label, or on github")
@@ -585,6 +675,8 @@ def main():
             save(cfg)
             render(cfg)
         return runner(cfg, args.host)
+    if args.command == "update":
+        return update(args)
     render(cfg) if args.command == "render" else github(cfg)
 
 

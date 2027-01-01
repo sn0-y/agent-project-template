@@ -1,6 +1,6 @@
 # Project Method
 
-_Version 5 · 2026-12-30 · Maintainer: [@sn0-y](https://github.com/sn0-y) · Changes only through a retro_
+_Version 6 · 2027-01-01 · Maintainer: [@sn0-y](https://github.com/sn0-y) · Changes only through a retro_
 
 One method from idea to maintenance for every project, personal or client, built to be run by
 the owner together with AI coding agents (Claude Code, Codex, Antigravity and others). The order
@@ -86,7 +86,7 @@ No `plan.md`, `next-session.md`, `CHANGELOG.md` or `retro.md`: their GitHub equi
 | **Owner** | Decides go/no-go, answers clarify questions, accepts decisions, signs off, merges, tags, deploys, runs migrations and live checks | Lets an unreviewed change reach the default branch |
 | **Integrator** | One designated session or person: creates milestones and issues, updates the Build gate, owns shared contracts, dependencies, lockfiles and root docs, runs gate tasks | Changes scope without the owner |
 | **Agent session** | Claims one ready task, implements it in its own worktree, verifies, opens a PR, resolves review | Merges without the owner's word for that PR (low-risk audit PRs and an unattended loop's own branch excepted), pushes to the default branch, touches live services or secrets |
-| **Reviewer** | A review bot and/or an independent session: reviews every PR diff | Approves its own author's work |
+| **Reviewer** | A review bot and/or an independent session: reviews every PR diff for unhandled paths, behaviour lost in deletions and false claims | Approves its own author's work |
 
 ## Tracks
 
@@ -119,7 +119,7 @@ Thick border: client sign-off on the Full track. Agents run phases 0–3 with th
 
 ### 0 · Intake
 Decide whether it is worth doing now, which track, and how much time it deserves.
-**Do:** draft the Intake issue (problem, for whom, why now, track, appetite or none, priority against other projects, out of scope). Ask the owner the setup questions there too: which review bot is installed, which browsers and devices count, what the owner must supply, and whether any names must stay out of the repo. `init` raises the names before the first commit; ask again here before committing any project text, because Git history keeps it, and get the names themselves in private.
+**Do:** draft the Intake issue (problem, for whom, why now, track, appetite or none, priority against other projects, out of scope). Challenge it with three to five hard questions: what people do today, the assumption that would sink it, the cheapest test of that, what it displaces, when to stop. Ask the owner the setup questions there too: which review bot is installed, which browsers and devices count, what the owner must supply, and whether any names must stay out of the repo. `init` raises the names before the first commit; ask again here before committing any project text, because Git history keeps it, and get the names themselves in private.
 **Not yet:** no requirements, design, milestones or tasks.
 **Gate:** the owner comments go. Otherwise the issue is closed as not planned and stays as an idea.
 
@@ -141,12 +141,13 @@ Fit the work to the appetite, and order it so agents can work side by side.
 **Do:** the integrator creates one milestone per release (appetite in the description and due date set, unless there is none), an epic per increment and `task` sub-issues with requirement IDs, criteria, main files, boundaries and blocked-by links. Musts first; Shoulds and Coulds are what gets cut. Gate tasks (integration, acceptance) depend on everything they verify. Unscheduled ideas are `backlog` issues with no milestone. Record the open milestone in the Build gate.
 **Order:** the scaffold comes first and proves that both gates run real checks. Right after it, a live check task deploys to a test environment and shows one real result where its users meet it: a screen, a chat reply, or the output of a command or API call. Each later increment gets one too, and the final gate task depends on all of them. A live check the owner must run or approve, or that needs their accounts, is a `needs-owner` task. Shared parts such as the layout, contracts and loaders come next, then the tasks that only use them. If a requirement needs two increments to pass, they belong in one milestone.
 **Owner inputs** (copy, files, accounts) are their own `needs-owner` tasks. They block the final gate task, never the build: agents use placeholders at the final paths, and the gate task checks that none are left.
-**Gate:** every task takes a day or less, starts with a verb, names its requirement IDs and main files and has criteria; the owner approves the table from `.agents/bin/waves`.
+**Gate:** every task takes a day or less, starts with a verb, names its requirement IDs and main files and has criteria; spec, design and tasks agree; the owner approves the table from `.agents/bin/waves`.
 
 ### 4 · Build
 One milestone at a time, inside its appetite. See [the build loop](#the-build-loop).
 **Scope changes:** when the owner pulls new work into the open milestone, the integrator records it on the Build gate as an exception, changes the spec first, prototypes it if it changes the look or feel, adds the tasks, and makes the open gate tasks wait for them so everything is checked once. Then print the waves again.
 **Circuit breaker:** when the due date arrives, cut the remaining Coulds, then Shoulds, and ship what passes. Cut tasks go back to `backlog` with a reason. The date never moves.
+**Converge:** before the final gate task, compare the whole spec with the code using `-converge`. Gaps become tasks that block the gate.
 **Gate:** every criterion in the milestone passes and the milestone meets the Definition of Done.
 
 ### 5 · Release
@@ -174,10 +175,10 @@ in one pass and approved once, with the `-quick` skill.
 
 1. **Pick.** Read the Build gate, epic, spec and the latest Handoff. `.agents/bin/status` lists ready tasks in the open milestone and `.agents/bin/waves` shows which can run side by side. Claim one: label `in-progress` and comment the branch and files you expect to touch.
 2. **Isolate.** `.agents/bin/workspace new BRANCH PATH` removes merged worktrees, creates a linked worktree from the default branch, installs the git hooks for it and starts its own test services. Run `.agents/bin/workspace fast` as a baseline.
-3. **Build.** Map each criterion to evidence. Reproduce bugs before fixing. Test-first where it fits.
+3. **Build.** Map each criterion to evidence. Find the cause of a bug before fixing it. A bug fix shows its test failing before and passing after. Otherwise test-first where it fits.
 4. **Verify.** `.agents/bin/workspace fast` before every commit (the pre-commit hook enforces it), plus the surface checklist in the verify skill. UI changes also get a real-browser check. Results are PASS, FAIL, BLOCKED or NOT RUN, never "should work".
 5. **Deliver.** Commit with `(#issue)`, push, open a PR to the default branch with the evidence table. `Closes #n` only when every criterion has evidence.
-6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; fix or explain each finding; defer only into linked `finding` issues. The PR links its review, or the owner's comment that waives it. A PR isn't handed over while either is still running. The owner can waive the review, never CI.
+6. **Review.** Wait for CI and for the review bot or an independent reviewer, both on the latest commit; check each finding against the code, then fix or explain it; defer only into linked `finding` issues. The PR links its review, or the owner's comment that waives it. A PR isn't handed over while either is still running. The owner can waive the review, never CI.
 7. **Merge.** The owner reviews and merges. Permission to merge names the PRs it covers. An agent merges only when the owner says so for that PR, for its own [low-risk audit PR](#audits), or into a [loop branch](#unattended-loop), and only once checks and review are done or the review is waived. CI runs the integration gate on the default branch, because PRs that pass alone can fail together.
 8. **Clean up.** After the merge, run `.agents/bin/workspace sweep` from the main checkout. It removes merged worktrees with their test services and branches, and keeps anything unmerged or uncommitted. It then closes issues whose work has merged and epics whose sub-issues are all closed, and lists issues that may be done: check those against the code and close the finished ones. `workspace new` does the same first, so merges made on GitHub are caught too.
 9. **Pause.** Unfinished work gets a Handoff comment before the session ends. Anything not seen live becomes a `task` issue in the open milestone that blocks the final gate task.
@@ -189,10 +190,10 @@ One lead session runs it with a small pool of other models (`loop` in `.agents/p
 
 - **Its own branch.** Task pull requests go to `loop/<milestone>` and the lead merges them there. The owner reviews one pull request from that branch to the default branch, and only the owner merges it.
 - **Few workers.** One job per model, two at once by default, reviewers included. Each worker is a separate agent in its own thread that reports back to the lead, never a subagent, and starts none itself.
-- **A different model reviews.** The builder's own model reviews, in a fresh session, only when no other has quota left.
-- **It keeps going.** `.agents/bin/loop next` names the next step, the stop hook holds the lead while there is one, and a check every 30 minutes finds stuck workers and starts the lead again.
+- **A different model reviews.** The builder's own model reviews, in a fresh session, only when no other has quota left. Fixes go back to the same reviewer, which looks only at what changed; the final pull request gets a fresh one.
+- **It keeps going.** `.agents/bin/loop next` names the next step, the stop hook holds the lead while there is one, and a scheduled check finds stuck workers and starts the lead again: every 30 minutes while there is work, or once at the right time when everything waits for quota.
 - **It parks, it doesn't ask.** A task that needs the owner, or fails three times, gets `needs-owner` and the loop goes on with the rest.
-- **It ends** when nothing is left that it can do. Quota limits pause it.
+- **It ends** when nothing is left that it can do. Session limits and the weekly pace pause it. The pace is waived for a model only until a confirmed extra reset lands. Claude keeps the last 15% of its week for the owner.
 
 ## Audits
 
@@ -238,7 +239,7 @@ Any agent gets full context from the repo (`AGENTS.md`, the spec, design and ADR
 | Build | Implements one task at a time, writes tests from criteria, verifies, reviews | Reviews and merges PRs |
 | Release, Maintain | Drafts release notes and the retro, updates the spec first for changes | Tags, deploys, signs off, agrees method changes |
 
-**Skills.** `.agents/bin/project init` generates one skill per job, prefixed with the project's short name: `-usage`, `-define`, `-quick`, `-task`, `-verify`, `-ui-check` (projects with a UI), `-review`, `-handoff`, `-release`, `-audit`, `-loop`. They are short on purpose: each step is a sentence an agent can follow without interpretation. Lessons learned go below the keep line of the relevant skill, where re-rendering preserves them.
+**Skills.** `.agents/bin/project init` generates one skill per job, prefixed with the project's short name: `-usage`, `-define`, `-quick`, `-task`, `-verify`, `-ui-check` (projects with a UI), `-review`, `-handoff`, `-release`, `-audit`, `-loop`, `-debug`, `-converge`. They are short on purpose: each step is a sentence an agent can follow without interpretation. Lessons learned go below the keep line of the relevant skill, where re-rendering preserves them.
 
 **Session limits.**
 
@@ -292,4 +293,4 @@ EARS patterns:
 | Unwanted behaviour | Errors, bad input | IF … THEN THE SYSTEM SHALL … |
 | Optional feature | Only when a feature exists | WHERE … THE SYSTEM SHALL … |
 
-Sources: EARS (Mavin et al., 2009); Shape Up (Basecamp) for appetites, circuit breakers and cool-downs; ADRs (Nygard, 2011); `AGENTS.md` open standard.
+Sources: EARS (Mavin et al., 2009); Shape Up (Basecamp) for appetites, circuit breakers and cool-downs; ADRs (Nygard, 2011); `AGENTS.md` open standard; Spec Kit for convergence and consistency checks; Superpowers for debugging and review habits; BMAD for review passes and skill evals.

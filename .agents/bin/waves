@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agentlib import die, load  # noqa: E402
+from agentlib import REQUIREMENT, ROOT, die, load  # noqa: E402
 
 QUERY = """query($owner:String!,$repo:String!,$endCursor:String){repository(owner:$owner,name:$repo){
 issues(first:100,after:$endCursor,states:OPEN,labels:["task"]){pageInfo{hasNextPage endCursor}
@@ -71,6 +71,25 @@ def plan(tasks, limit):
         placed[n] = wave
         left.remove(n)
     return waves, {n: [b for b in tasks[n]["blockers"] if b not in placed] for n in left}
+
+
+def problems(issues, spec):
+    """What doesn't add up between the tasks and the spec. spec: its text, or "" when there is none."""
+    known, lines = set(REQUIREMENT.findall(spec)), []
+    for number, issue in sorted(issues.items()):
+        named = set(REQUIREMENT.findall(f"{issue['title']}\n{issue['body'] or ''}"))
+        if known and named - known:
+            lines.append(f"#{number} names {', '.join(sorted(named - known))}, which the spec doesn't have")
+        if not named and not {"gate", "needs-owner"} & issue["names"]:
+            lines.append(f"#{number} names no requirement")
+        if not re.search(r"(?m)^\s*[-*] \[[ xX]\]", issue["body"] or ""):
+            lines.append(f"#{number} has no criteria to tick")
+    return lines
+
+
+def spec_text():
+    files = [ROOT / "docs/requirements.md", ROOT / "README.md"]
+    return "\n".join(f.read_text() for f in files if f.exists())
 
 
 def open_blockers(issue):
@@ -133,6 +152,9 @@ def main(argv):
     unknown = [f"#{n}" for n in tasks if tasks[n]["files"] is None]
     if unknown:
         print(f"\nNo Main files on {', '.join(unknown)}: check them for overlap by hand.")
+    wrong = problems(issues, spec_text())
+    if wrong:
+        print("\nFix before approving the plan:\n- " + "\n- ".join(wrong))
 
 
 if __name__ == "__main__":

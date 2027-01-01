@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Test that spec prints the right part and nothing more. (project init deletes this file)
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/.agents/bin" "$work/docs"
+cp "$here/spec" "$here/agentlib.py" "$work/.agents/bin"
+cd "$work"
+cat > docs/requirements.md <<'MD'
+# Requirements
+## M1 · Notes
+### FR-01 Add a note
+- WHEN a user adds a note THE SYSTEM SHALL store it
+```
+# FR-02 not a heading
+```
+### FR-1 Short
+- one
+### More
+- **FR-02** · Delete a note
+  - keep it 30 days
+- FR-A03 · Share a note, unlike FR-02
+### Out of scope
+M1 limits
+## M2 · Tags
+### FR-04 Tag
+- WHEN tagged
+## Out of scope
+General limits
+MD
+cat > docs/design.md <<'MD'
+# Design
+## M1 · Notes
+### Storage (FR-01)
+Rows.
+### Sharing
+Links.
+## M2 · Tags
+Tag table.
+MD
+spec() { .agents/bin/spec "$@"; }
+has() { grep -Fq -- "$1" <<< "$out" || { echo "missing: $1"; exit 1; }; }
+not() { if grep -Fq -- "$1" <<< "$out"; then echo "should not print: $1"; exit 1; fi; }
+out=$(spec FR-01); has 'SHALL store it'; has '# FR-02 not a heading'; has 'M1 limits'; has 'Rows.'; has 'design.md:5  Sharing'
+not 'Short'; not 'General limits'; not 'Links.'; not 'Tag table'
+out=$(spec FR-02); has 'Delete a note'; has 'keep it 30 days'; has 'requirements.md:13  - FR-A03'; not 'store it'
+out=$(spec FR-1); has '- one'; not 'store it'
+out=$(spec FR-A03 FR-04); has 'Share a note'; has 'General limits'; has 'M1 limits'; has 'design.md:7  M2 · Tags'
+out=$(spec design.md:5); has 'Links.'; not 'Rows.'
+out=$(spec); has 'requirements.md:3  FR-01 Add a note'; not 'not a heading  ('
+if spec FR-99 2> /dev/null; then echo "accepted an unknown ID"; exit 1; fi
+if spec design.md:6 2> /dev/null; then echo "accepted a line without a heading"; exit 1; fi
+# The Lite track: requirements in the README, the blank docs/requirements.md still there.
+printf '# App\n## Requirements\n- FR-07 · WHEN x THE SYSTEM SHALL y\n' > README.md
+out=$(spec FR-07); has 'SHALL y'
+echo "spec OK"

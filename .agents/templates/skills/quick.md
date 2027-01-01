@@ -30,8 +30,8 @@ There is no limit on questions. Ask each time you are unsure and the answer chan
 
 ## Draft in one pass
 
-1. In a linked worktree, change the spec first: new or changed EARS criteria with FR/NFR IDs, and Out of scope. Update `docs/design.md` where it changes. Run the clarify pass on your own draft.
-2. Write the tasks by the rules in the Plan part of {{slug}}-define: a day or less, verb, requirement IDs, criteria, main files, boundaries, blockers, and a live check and a gate task last. If the work replaces something or depends on how much it is used, fill in those tables from docs/requirements.md too, in the project's spec (Lite: README.md). Each keep, change or drop the owner hasn't decided goes on the page as a question. Don't create a milestone or issues yet.
+1. In a linked worktree, change the spec first: new or changed EARS criteria with FR/NFR IDs, and Out of scope. Update `docs/design.md` where it changes. Run the clarify pass on your own draft, and compare it with the design and tasks as [Plan](../{{slug}}-define/plan.md) says.
+2. Write the tasks by the rules in [Plan](../{{slug}}-define/plan.md): a day or less, verb, requirement IDs, criteria, main files, boundaries, blockers, and a live check and a gate task last. If the work replaces something or depends on how much it is used, fill in those tables from docs/requirements.md too, in the project's spec (Lite: README.md). Each keep, change or drop the owner hasn't decided goes on the page as a question. Don't create a milestone or issues yet.
 3. Open a pull request with the spec and design changes, labelled needs-owner. Its description is the page below. Put the full tasks in one comment on it. Take it through {{slug}}-review while the owner reads.
 
 **The page.** Nothing else goes in the description. Plain words, short enough to read on a phone:
@@ -43,13 +43,6 @@ There is no limit on questions. Ask each time you are unsure and the answer chan
 5. **Tasks:** one line each, in waves, with what the owner must supply.
 6. **Reply:** "go" accepts the suggestions, except for keep, change or drop, which each need an answer. It also merges this pull request and creates the milestone and issues, once no other milestone is open, being released or ahead of it. "go and loop" also starts the build loop.
 
-## After the reply
-
-- **Changes or answers:** update the spec, tasks and page together, and say in one line what moved. Ask again only about something the answer newly made unclear. An answer without a go is not a go.
-- **Go:** it doesn't decide a keep, change or drop the owner gave no answer to; ask for those and wait. Then record the answers and accepted suggestions in the clarify log. Merge once checks and review are done: the go is the owner's word for this pull request only. If the review changes what gets built, show the owner that change first.
-- **If another milestone is open or queued ahead of this one, or the Build gate says Release and the retro isn't done,** create nothing yet: a new milestone would hold back the cool-down's audit, and `status` and the loop pick the open milestone that is due first, not the one on the Build gate. Leave the Build gate as it is, add a line there, after any that are already queued, that this milestone is queued, with the appetite and due date the owner gave, if any, whether they said "go and loop", and a link to the pull request that holds its tasks, and tell the owner. {{slug}}-release creates the first in line after a milestone's cool-down and retro.
-- **Then create** the milestone (appetite and due date only if the owner gave them), its epic, and the tasks as sub-issues with labels and native blocked-by links. Record it on the Build gate with phase Build, and remove its queued line there if it has one.
-- **Check** with `.agents/bin/waves "MILESTONE"`: every task is listed with main files, none is stuck, and the order matches the page. Fix what doesn't.
-- **"go and loop":** start {{slug}}-loop once this milestone is the open one on the Build gate. If it is queued, say so and stop: the queued line keeps the choice for later.
+When the owner replies, follow [after-reply.md](after-reply.md). Create nothing before that.
 
 {{keep}}

@@ -27,21 +27,7 @@ Say on the pull request why it qualifies, merge it, then run .agents/bin/workspa
 {{/audit_merge}}
 ## The audits
 
-**ci.** Make the full run at least twice as fast. Read the job timings, then look for work done twice, steps that can run side by side, missing caches and slow setup. State the time before and after, and the time saved over 30 days. Changes to the workflow wait for the owner.
-
-**tests.** Remove tests that waste time. Get a baseline: total time, and which tests fail without a code change, from repeated runs and the last 30 days of CI. Keep every test that caught a real mistake. Delete or trim tests that can't fail, repeat what the types prove, test the framework, or check that a removed feature is gone. Fix the cause of a flaky test that guards something real. Never weaken one that covers an acceptance criterion.
-
-**triage.** Close what is finished, without asking. Run `python3 .agents/bin/leftovers.py`, then read every open issue and pull request in full and check it against the code, recent commits and closed items. Close it when it is done, a duplicate, overtaken by a later decision or no longer possible. Age alone is no reason: the backlog holds ideas the owner chose to keep. Leave alone anything labelled gate, needs-owner, intake or decision, anything claimed with activity in the last day, and tasks still to be done in an open milestone. Look for new activity right before closing. Comment the evidence, that this was an automated check, and that it can be reopened. List what you closed and the five least certain on the audit issue.
-
-**codebase.** Find code nobody needs: wrappers that do nothing, comments that repeat the code, support for old versions nobody uses, handling for cases that can't happen, the same logic written more than once. Start with the files changed most since the last audit. For each finding, try to prove that the code is needed before you call it waste. Report real bugs you meet as bug issues.
-
-**compute.** Go through this project's agent history on this machine for slow tool calls and for work limited by processor or memory. Total the waiting time per command, and fix what costs most across all sessions. Keep private text from transcripts out of GitHub.
-
-**costs.** Find what costs money or makes users wait: repeated database trips, queries that fetch more than they use, missing caches, large payloads, noisy logs, jobs that run when nobody needs them. Ask the owner for bills or provider figures you can't see; never sign in to get them.
-
-**speed.** Find the largest slowdown a user would notice in startup, rendering, network, database, memory or background work. Measure with large accounts, slow networks and dropped connections too. When the first idea fails, keep looking elsewhere until two rounds in a row find nothing.
-
-**evals.** Compare the last retros and findings for a mistake that agents repeat. Recreate it in a small test that fails the way it did, then change one instruction, skill or tool until it passes. Open that change as a pull request for the owner. If nothing repeats, say so and close.
+Read only the one you are running: [ci](ci.md), [tests](tests.md), [triage](triage.md), [codebase](codebase.md), [compute](compute.md), [costs](costs.md), [speed](speed.md), [evals](evals.md).
 
 Adapted from [Theo's coding agent prompts](https://theo-prompts-3yjpl7.jartifacts.dev/).
 

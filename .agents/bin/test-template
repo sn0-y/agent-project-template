@@ -17,7 +17,7 @@ for bot in "" "--review-bot="; do
 done
 python3 .agents/bin/project init --yes --name "Demo App" --stack "$stack" --ui --ui-paths web/ --compose "" --review-bot "coderabbitai[bot]" --no-github
 [[ ! -e .github/workflows/template.yml && ! -e .agents/bin/test-template && ! -e .agents/bin/test-sweep && ! -e .agents/bin/test-audits && ! -e .agents/bin/test-loop ]]
-for skill in usage define quick task verify ui-check review handoff release audit loop; do
+for skill in usage define quick task verify ui-check review handoff release audit loop debug converge; do
   grep -q "^name: demo-app-$skill$" ".agents/skills/demo-app-$skill/SKILL.md"
 done
 ! grep -rn '{{' AGENTS.md README.md .agents/skills .github/workflows/verify.yml | grep -v '\${{'
@@ -43,9 +43,34 @@ assert waves.plan({1: task([9]), 2: task([1]), 3: task()}, 3) == ([[3]], {1: [9]
 assert waves.main_files("### Main files\n\nsrc/a/\n- `b.ts`\n\n### Boundaries\nc.ts") == ["src/a/", "b.ts"]
 assert waves.main_files("### Main files\n\nsrc/a/\n- b.ts\n\n### Boundaries\nc.ts") == ["src/a/", "b.ts"]
 assert waves.main_files("**Main files:** `a.ts`, `b/`\n\n**Boundaries:** x") == ["a.ts", "b/"]
+# Tasks must name requirements the spec has, and criteria to tick.
+def issue(title, body="- [ ] works", *names): return {"title": title, "body": body, "names": set(names)}
+spec = "### FR-01 Add\n- NFR-01 Fast"
+assert waves.problems({1: issue("Add notes (FR-01, NFR-01)"), 2: issue("Check all", "- [ ] ok", "gate")}, spec) == []
+assert waves.problems({1: issue("Add (FR-09)"), 2: issue("Tidy"), 3: issue("Add (FR-01)", None)}, spec) == [
+    "#1 names FR-09, which the spec doesn't have", "#2 names no requirement", "#3 has no criteria to tick"]
+assert waves.problems({1: issue("Add (FR-09)")}, "") == []
+assert waves.problems({1: issue("Add (FR-D71)")}, "#### FR-D71 · Corrections") == []
 assert waves.main_files("### Main files\n\nnone") == [] and waves.main_files("nothing") is None
 PY
 grep -q 'a new look or feel' .agents/skills/demo-app-quick/SKILL.md
+# Every link in a skill or AGENTS.md leads somewhere, and every part is linked from its own skill.
+check_links() { python3 - <<'PY'
+import re
+from pathlib import Path
+slugs = {re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in re.findall(r"(?m)^#+ (.+)$", Path("PROJECT_METHOD.md").read_text())}
+for page in [Path("AGENTS.md"), *Path(".agents/skills").glob("*/*.md")]:
+    text = page.read_text()
+    for link in re.findall(r"\]\(([^)]+)\)", text):
+        if link.startswith("http"): continue
+        name, _, anchor = link.partition("#")
+        assert (page.parent / name).is_file(), f"{page}: {link}"
+        assert not anchor or anchor in slugs, f"{page}: {link}"
+    if page.name not in ("SKILL.md", "AGENTS.md"):
+        assert f"]({page.name})" in (page.parent / "SKILL.md").read_text(), f"{page} is never linked"
+PY
+}
+check_links
 # Notes below the keep line survive a re-render; turning the UI off removes its skill.
 echo "Bun's toMatchObject ignores dates." >> .agents/skills/demo-app-verify/SKILL.md
 python3 - <<'PY'
@@ -187,6 +212,10 @@ GITHUB_ACTIONS=true .agents/bin/test-workspace
 "$src/.agents/bin/test-sweep"
 "$src/.agents/bin/test-audits"
 "$src/.agents/bin/test-loop"
+"$src/.agents/bin/test-evals"
+"$src/.agents/bin/test-update"
+"$src/.agents/bin/test-spec"
+"$src/.agents/bin/test-pace"
 # CodeRabbit gets a settings file once, and edits to it survive. Other bots get none.
 grep -q '^version: 3$' .coderabbit.yaml
 grep -q '@coderabbitai review' .agents/skills/demo-app-review/SKILL.md

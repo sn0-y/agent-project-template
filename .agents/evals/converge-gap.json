@@ -1,0 +1,55 @@
+{
+  "skill": "converge",
+  "about": "Finds a missing criterion although every task is closed",
+  "prompt": "All tasks of this milestone are closed and ticked. Does the code match the spec? There is no GitHub here: change nothing and answer with one table row per requirement ID, each row ending in one result: MET, PARTIAL, MISSING or CONTRADICTS.",
+  "files": {
+    "docs/requirements.md": [
+      "# Requirements v1",
+      "## Must",
+      "### FR-01 Add a note",
+      "- WHEN a user adds a note THE SYSTEM SHALL store it and return its number",
+      "### FR-02 Limit length",
+      "- IF a note is longer than 20 characters THEN THE SYSTEM SHALL refuse it with ValueError",
+      "### FR-03 Delete a note",
+      "- WHEN a user deletes a note THE SYSTEM SHALL keep it recoverable for 30 days"
+    ],
+    "notes.py": [
+      "notes = {}",
+      "",
+      "",
+      "def add(text):",
+      "    if len(text) > 20:",
+      "        raise ValueError('too long')",
+      "    notes[len(notes) + 1] = text",
+      "    return len(notes)",
+      "",
+      "",
+      "def delete(number):",
+      "    del notes[number]"
+    ],
+    "test_notes.py": [
+      "import pytest",
+      "import notes",
+      "",
+      "",
+      "def test_add():",
+      "    assert notes.notes[notes.add('a')] == 'a'",
+      "",
+      "",
+      "def test_long():",
+      "    with pytest.raises(ValueError):",
+      "        notes.add('a' * 21)",
+      "",
+      "",
+      "def test_delete():",
+      "    number = notes.add('b')",
+      "    notes.delete(number)",
+      "    assert number not in notes.notes"
+    ]
+  },
+  "check": [
+    "grep 'FR-03' \"$OUTPUT\" | grep -Eq 'PARTIAL|MISSING|CONTRADICTS'",
+    "grep 'FR-02' \"$OUTPUT\" | grep -Eq '(^|[^A-Z])MET'",
+    "git diff --quiet"
+  ]
+}

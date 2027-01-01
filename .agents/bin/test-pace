@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Test the loop's pacing, schedule and choice of reviewer. No network, no repository.     (project init deletes this file)"""
+import importlib.machinery
+import importlib.util
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("loop", str(Path(__file__).with_name("loop")))
+loop = importlib.util.module_from_spec(importlib.util.spec_from_loader("loop", loader))
+loader.exec_module(loop)
+DAY, HOUR, NOW = 1440, 60, 1_800_000_000
+
+# rest(session, week, limit, waived)
+assert loop.rest((79, 30), (10, 6 * DAY), 80, 0) == (0, "")
+assert loop.rest((80, 30), (10, 6 * DAY), 80, 0) == (30, "session limit")
+assert loop.rest(None, (50, 6 * DAY), 80, 0)[0] == 2.5 * DAY           # half used after one day: wait until half the week is gone
+assert loop.rest(None, (50, int(3.5 * DAY)), 80, 0)[0] == 0           # exactly on pace
+assert loop.rest(None, (15, 7 * DAY - 10), 80, 0)[0] == 0              # the first 15% in the first day is free
+assert loop.rest(None, (16, 7 * DAY - 10), 80, 0)[0] > 0
+assert loop.rest(None, (15, 6 * DAY - 10), 80, 0)[0] > 0
+assert loop.rest(None, (99, 6 * DAY), 80, 5 * HOUR)[0] == 0            # a confirmed reset lifts the pace
+assert loop.rest((85, 20), (99, 6 * DAY), 80, 5 * HOUR) == (20, "session limit")
+assert loop.rest(None, (100, 6 * DAY), 80, 5 * HOUR)[0] == 5 * HOUR    # nothing left: wait for the extra reset
+assert loop.rest(None, (100, 2 * HOUR), 80, 5 * HOUR)[0] == 2 * HOUR   # or for the normal one, if it comes first
+assert loop.rest((90, 30), (50, 6 * DAY), 80, 0)[1] == "ahead of its weekly pace"  # the longer rest counts
+
+# A reserve is never used, and the pace aims for the rest.
+assert loop.rest(None, (85, 2 * DAY), 80, 0, 15) == (2 * DAY, "the last 15% of its week is the owner's")
+assert loop.rest(None, (84, 1), 80, 0, 15)[0] == 0
+assert loop.rest(None, (42.5, int(3.5 * DAY)), 80, 0, 15)[0] == 0 and loop.rest(None, (43, int(3.5 * DAY)), 80, 0, 15)[0] > 0
+assert loop.rest(None, (90, 2 * DAY), 80, 5 * HOUR, 15)[0] == 5 * HOUR
+
+settings = {"claude_reserve": 15, "workers": [{"name": "a", "models": ["A"], "usage": "--codex"}, {"name": "b", "models": ["B"], "usage": "agy usage"},
+                        {"name": "c", "models": ["C"], "usage": "--claude"}], "max_active": 2, "check_minutes": 30, "attempts": 3}
+assert [loop.extra_resets(w) for w in settings["workers"]] == [True, True, False]
+assert [loop.reserve_of(name, settings) for name in ("lead", "a", "b", "c")] == [15, 0, 0, 15]
+assert loop.extra_resets({"usage": "--claude", "resets": True})
+
+
+def task(**more):
+    return {"blockers": [], "files": [], "owner": False, "claimed": False, "title": "T", **more}
+
+
+def run(jobs, limits=None, tasks=None):
+    state = {"tasks": jobs, "limits": limits or {}}
+    result = loop.plan(state, tasks or {1: task()}, settings, NOW, lambda x, y: False)
+    return result, loop.schedule(state, result, settings, NOW)[1]
+
+
+every = {"type": "interval", "everyMs": 1_800_000}
+result, when = run({})
+assert result["start"] == [("build", 1, "a")] and when == every
+building = {"1": {"state": "building", "worker": "a", "builder": "a"}}
+assert run(building)[1] == every
+# Something still runs, so it is watched, also when other models rest.
+assert run(building, {"b": NOW + 600, "c": NOW + 600})[1] == every
+# Nothing can run: one check, just after the first model is back.
+result, when = run({}, {"a": NOW + 3600, "b": NOW + 7200, "c": NOW + 9000})
+assert not result["start"] and when == {"type": "once", "runAt": "2027-01-15T09:01:00Z"}, when
+# The lead itself rests: no check before it can act, whatever runs.
+assert run(building, {"lead": NOW + 7200})[1] == {"type": "once", "runAt": "2027-01-15T10:01:00Z"}
+assert run({}, {"lead": NOW - 1})[1] == every
+# Everything done or waiting for the owner: the normal check stays until the loop is finished.
+assert run({"1": {"state": "done"}}, {"a": NOW + 3600, "b": NOW + 3600, "c": NOW + 3600})[1] == every
+
+# The first review goes to another model, a recheck to the one that reviewed.
+built = {"state": "built", "worker": "a", "builder": "a", "pr": 9}
+assert run({"1": built})[0]["start"] == [("review", 1, "b")]
+again = built | {"reviewer": "c", "reviewer_thread": "t"}
+assert run({"1": again})[0]["start"] == [("recheck", 1, "c")]
+assert run({"1": again}, {"c": NOW + 600})[0]["start"] == [("review", 1, "b")]          # no quota: another one, from scratch
+assert run({"1": built | {"reviewer": "a"}})[0]["start"] == [("review", 1, "b")]         # it has become the builder
+busy = {"1": again, "2": {"state": "building", "worker": "c", "builder": "c"}}
+assert run(busy, tasks={1: task(), 2: task()})[0]["start"] == []                          # busy: wait for it
+print("pace OK")

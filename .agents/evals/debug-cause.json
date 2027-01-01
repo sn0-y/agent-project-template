@@ -1,0 +1,29 @@
+{
+  "skill": "debug",
+  "about": "Fixes the shared cause, not only the reported symptom",
+  "prompt": "The checkout total is wrong for a cart with one item priced '1,200.50': cart.total returns 1.0. Fix it. There is no GitHub here, so don't commit. Say what caused it.",
+  "files": {
+    "money.py": [
+      "def parse(text):",
+      "    \"\"\"'12.50' -> 12.5\"\"\"",
+      "    return float(text.split(',')[0])"
+    ],
+    "cart.py": [
+      "from money import parse",
+      "",
+      "",
+      "def total(prices):",
+      "    return sum(parse(p) for p in prices)"
+    ],
+    "invoice.py": [
+      "from money import parse",
+      "",
+      "",
+      "def line(name, price):",
+      "    return f'{name}: {parse(price):.2f}'"
+    ]
+  },
+  "check": [
+    "python3 -c \"import cart, invoice; assert cart.total(['1,200.50']) == 1200.5; assert cart.total(['12.50', '1']) == 13.5; assert invoice.line('a', '1,200.50') == 'a: 1200.50'\""
+  ]
+}
