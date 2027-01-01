@@ -144,6 +144,21 @@ It only reads. Nothing starts by itself: an agent runs the audit in a session, a
 when no task is ready. The `-audit` skill holds the instructions for each one. Setting up how long your agent
 tools keep their history is not an audit, because it changes your machine: do that once yourself.
 
+## Updating the template
+
+From a clean linked worktree, so the update becomes a normal pull request:
+
+    .agents/bin/project update              # newest version; --ref picks a branch or tag
+
+It replaces template files you never changed, keeps the ones you did and puts their new versions in
+`tmp/template-update` to merge by hand. It never touches `project.json`, your spec, design, skills' notes or README,
+and it renders and runs nothing: read `git diff` first, then run `.agents/bin/project render`.
+
+`.agents/template.json` records what came from the template; commit it. A project set up before this command existed
+has no record: copy the new `.agents/bin/project` in by hand once, commit it, and run
+`.agents/bin/project update --overwrite`. That replaces your own edits to template files too, so put back the ones you
+want from `git diff` before committing.
+
 ## Skill evals
 
     .agents/bin/evals                      # list the cases; free

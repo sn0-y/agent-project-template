@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Test project update with a pretend newer template. Offline. (project init deletes this file)
+set -euo pipefail
+src=$(cd "$(dirname "$0")/../.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+mkdir "$work/new" "$work/app"
+git -C "$src" ls-files -z | (cd "$src" && xargs -0 cp --parents -t "$work/new")
+cp -r "$work/new/." "$work/app"
+save() { git -C "$1" add -A && git -C "$1" commit -qm "$2"; }
+git init -q -b main "$work/new"; save "$work/new" template
+cd "$work/app"
+git init -q -b main
+python3 .agents/bin/project init --yes --name Demo --stack later --no-ui --compose "" --review-bot none --no-github > /dev/null
+save . bootstrap
+update() { python3 .agents/bin/project update --source "$work/new" "$@"; }
+update | grep -q 'Already up to date'
+git diff --quiet -- . ':!.agents/template.json'; save . record
+
+# The project edits two files and deletes one; the template changes those, adds one and drops one.
+echo '# ours' >> .agents/bin/status; echo 'Ours.' >> PROJECT_METHOD.md; rm .agents/evals/task-scope.json
+cp .agents/project.json "$work/settings"; save . ours
+cd "$work/new"
+echo '# theirs' >> .agents/bin/status; echo '# theirs' >> .agents/bin/waves; echo ' ' >> .agents/evals/task-scope.json
+echo new > .agents/templates/skills/extra.md; rm .agents/templates/skills/handoff.md; save . newer
+cd "$work/app"
+echo x > stray; if update 2>/dev/null; then echo "updated over uncommitted work"; exit 1; fi; rm stray
+out=$(update)
+grep -q '^# theirs$' .agents/bin/waves && [[ -x .agents/bin/waves ]]
+[[ -e .agents/templates/skills/extra.md && ! -e .agents/templates/skills/handoff.md ]]
+grep -q '^# ours$' .agents/bin/status && ! grep -q theirs .agents/bin/status
+grep -q '^# theirs$' tmp/template-update/.agents/bin/status
+[[ ! -e .agents/evals/task-scope.json && ! -e .agents/bin/test-update ]]
+grep -q '^Ours.$' PROJECT_METHOD.md && ! grep -q PROJECT_METHOD <<< "$out"
+cmp .agents/project.json "$work/settings"
+[[ -e .agents/skills/demo-handoff ]]   # nothing rendered yet
+save . updated
+update | grep -q 'Already up to date'
+# Without a record every difference counts as the project's own, unless it asks for the template's version.
+rm .agents/template.json; git diff --quiet -- .agents/bin; save . "no record"
+update | grep -q 'Kept yours'
+git checkout -q . ; git clean -fdq; [[ ! -e .agents/template.json ]]
+update --overwrite > /dev/null; grep -q theirs .agents/bin/status
+if update --source "$work/settings" 2>/dev/null; then exit 1; fi
+echo "update OK"

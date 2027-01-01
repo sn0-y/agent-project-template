@@ -195,6 +195,7 @@ GITHUB_ACTIONS=true .agents/bin/test-workspace
 "$src/.agents/bin/test-audits"
 "$src/.agents/bin/test-loop"
 "$src/.agents/bin/test-evals"
+"$src/.agents/bin/test-update"
 # CodeRabbit gets a settings file once, and edits to it survive. Other bots get none.
 grep -q '^version: 3$' .coderabbit.yaml
 grep -q '@coderabbitai review' .agents/skills/demo-app-review/SKILL.md
