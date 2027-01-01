@@ -124,6 +124,14 @@ def refuse_secrets():
                 die(f"Refusing environment file in agent checkout: {rel}")
 
 
+def quiet(command, failed, **kwargs):
+    """Run a command and show its output only when it fails: progress bars are long and tell an agent nothing."""
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", **kwargs)
+    if result.returncode:
+        print("\n".join(result.stdout.splitlines()[-40:]), file=sys.stderr)
+        die(failed)
+
+
 def main(argv):
     if not argv:
         die(__doc__)
@@ -150,13 +158,11 @@ def main(argv):
             git("config", "--worktree", "core.hooksPath", str(BIN))
         if compose:
             compose.write()
-            if compose.run("up", "-d", "--wait").returncode:
-                die("Services did not start. Is Docker running?")
+            quiet([*compose.command(), "up", "-d", "--wait"], "Services did not start. Is Docker running?")
             env, fill = service_env(cfg, compose)
             for step in cfg.get("services", {}).get("setup", []):
-                result = subprocess.run(["bash", "-c", fill(step)], env=clean_env(cfg, env))
-                if result.returncode:
-                    die(f"Service setup step failed: {step}")
+                quiet(["bash", "-c", fill(step)], f"Service setup step failed: {step}", env=clean_env(cfg, env))
+            print("Services are ready.")
         return
     if cmd not in {"check", "fast", "full", "exec"}:
         die(__doc__)
