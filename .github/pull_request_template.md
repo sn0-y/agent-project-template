@@ -8,6 +8,8 @@ Milestone / requirement IDs:
 | --- | --- | --- |
 | | | |
 
+<!-- Bug fix: one row for the test failing before the fix, one for it passing after. -->
+
 Verify summary (paste unedited):
 
 ```

@@ -41,6 +41,10 @@ A change is rarely in one place. Go through this list before each commit and put
 
 Repeat the checklist during integration, especially contract and access checks.
 
+## Bug fixes: see the test fail first
+
+Write the test before the fix and watch it fail for the reason in the report. Then fix, and watch it pass. Put both results in the evidence table. If the fix came first, undo it, run the test, and put the fix back. If no test can show the bug, record the failing steps before and after, and say why.
+
 ## Know the checks
 
 - Run `.agents/bin/workspace setup` in a dedicated linked worktree first; with services configured, Docker must be running.
