@@ -43,6 +43,13 @@ assert waves.plan({1: task([9]), 2: task([1]), 3: task()}, 3) == ([[3]], {1: [9]
 assert waves.main_files("### Main files\n\nsrc/a/\n- `b.ts`\n\n### Boundaries\nc.ts") == ["src/a/", "b.ts"]
 assert waves.main_files("### Main files\n\nsrc/a/\n- b.ts\n\n### Boundaries\nc.ts") == ["src/a/", "b.ts"]
 assert waves.main_files("**Main files:** `a.ts`, `b/`\n\n**Boundaries:** x") == ["a.ts", "b/"]
+# Tasks must name requirements the spec has, and criteria to tick.
+def issue(title, body="- [ ] works", *names): return {"title": title, "body": body, "names": set(names)}
+spec = "### FR-01 Add\n- NFR-01 Fast"
+assert waves.problems({1: issue("Add notes (FR-01, NFR-01)"), 2: issue("Check all", "- [ ] ok", "gate")}, spec) == []
+assert waves.problems({1: issue("Add (FR-09)"), 2: issue("Tidy"), 3: issue("Add (FR-01)", None)}, spec) == [
+    "#1 names FR-09, which the spec doesn't have", "#2 names no requirement", "#3 has no criteria to tick"]
+assert waves.problems({1: issue("Add (FR-09)")}, "") == []
 assert waves.main_files("### Main files\n\nnone") == [] and waves.main_files("nothing") is None
 PY
 grep -q 'a new look or feel' .agents/skills/demo-app-quick/SKILL.md

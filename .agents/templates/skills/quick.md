@@ -30,7 +30,7 @@ There is no limit on questions. Ask each time you are unsure and the answer chan
 
 ## Draft in one pass
 
-1. In a linked worktree, change the spec first: new or changed EARS criteria with FR/NFR IDs, and Out of scope. Update `docs/design.md` where it changes. Run the clarify pass on your own draft.
+1. In a linked worktree, change the spec first: new or changed EARS criteria with FR/NFR IDs, and Out of scope. Update `docs/design.md` where it changes. Run the clarify pass on your own draft, and compare it with the design and tasks as the Plan part of {{slug}}-define says.
 2. Write the tasks by the rules in the Plan part of {{slug}}-define: a day or less, verb, requirement IDs, criteria, main files, boundaries, blockers, and a live check and a gate task last. If the work replaces something or depends on how much it is used, fill in those tables from docs/requirements.md too, in the project's spec (Lite: README.md). Each keep, change or drop the owner hasn't decided goes on the page as a question. Don't create a milestone or issues yet.
 3. Open a pull request with the spec and design changes, labelled needs-owner. Its description is the page below. Put the full tasks in one comment on it. Take it through {{slug}}-review while the owner reads.
 
