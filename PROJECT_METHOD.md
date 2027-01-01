@@ -1,6 +1,6 @@
 # Project Method
 
-_Version 5 · 2026-12-30 · Maintainer: [@sn0-y](https://github.com/sn0-y) · Changes only through a retro_
+_Version 6 · 2027-01-01 · Maintainer: [@sn0-y](https://github.com/sn0-y) · Changes only through a retro_
 
 One method from idea to maintenance for every project, personal or client, built to be run by
 the owner together with AI coding agents (Claude Code, Codex, Antigravity and others). The order
@@ -293,4 +293,4 @@ EARS patterns:
 | Unwanted behaviour | Errors, bad input | IF … THEN THE SYSTEM SHALL … |
 | Optional feature | Only when a feature exists | WHERE … THE SYSTEM SHALL … |
 
-Sources: EARS (Mavin et al., 2009); Shape Up (Basecamp) for appetites, circuit breakers and cool-downs; ADRs (Nygard, 2011); `AGENTS.md` open standard.
+Sources: EARS (Mavin et al., 2009); Shape Up (Basecamp) for appetites, circuit breakers and cool-downs; ADRs (Nygard, 2011); `AGENTS.md` open standard; Spec Kit for convergence and consistency checks; Superpowers for debugging and review habits; BMAD for review passes and skill evals.
