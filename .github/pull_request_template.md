@@ -19,6 +19,8 @@ Verify summary (paste unedited):
 - [ ] Screens checked in a browser across widths, themes and keyboard (UI changes)
 - [ ] Spec, design, ADRs, AGENTS.md and skills still match the code
 
+Reading guide (large or sensitive changes only; otherwise delete this line):
+
 Scope cuts, blocked checks and rollback:
 
 ## Review
