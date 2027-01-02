@@ -16,6 +16,7 @@ Reviewing someone else's change? Read only [reviewer.md](reviewer.md). The rest 
 ## 2 · Get a review
 
 {{#review_bot}}- Wait for the review comment from {{review_bot}}: watch the PR where your client can, otherwise check `gh pr view --comments` and, for findings on single lines, `gh api repos/{owner}/{repo}/pulls/NUMBER/comments` every few minutes.{{#review_rerun}} If it hasn't started after 5 minutes, comment {{review_rerun}} once.{{/review_rerun}}
+- If the bot is known to be out of reviews, skip the wait and get an independent review.
 - **A summary, a skipped review, a rate limit notice or a green status without a review is not a review.**
 {{#review_local}}- If that, or nothing at all, is what you have after 15 minutes, run `{{review_local}}` in the worktree and put its findings and the commit in a PR comment. It counts only if it finished.
 - If it fails twice, or is missing, signed out or out of reviews, get an independent review.

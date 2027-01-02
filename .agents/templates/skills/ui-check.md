@@ -24,7 +24,7 @@ Look at the running page. Reading the code or passing a build is not evidence fo
 | Slow and out of order | Delay the first response, then move on. The late answer never replaces the newer screen |
 | Console | No errors or warnings |
 
-**Compare** with the designs referenced in `docs/design.md`. Open your screenshots and look at them: alignment, spacing, hierarchy, truncation. A deliberate difference is fine if you can say what it makes easier for users.
+**Compare** with the approved prototype: put a picture of it next to one of the new screen, with the same content and width, and list each difference with its reason. Attach the pictures to the pull request. Compare with the other designs referenced in `docs/design.md`. Open your screenshots and look at them: alignment, spacing, hierarchy, truncation. A deliberate difference is fine if you can say what it makes easier for users.
 
 **Record** one row per check: requirement ID, width and theme, what you did, what you saw, screenshot path. Keep screenshots in an ignored folder such as `tmp/`. List failures too.
 

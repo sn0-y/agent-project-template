@@ -24,8 +24,8 @@ adapters without a model.
 
 ### Cleaning up after a merge
 
-`.agents/bin/workspace new` first removes worktrees whose pull request has merged. Run
-`.agents/bin/workspace sweep` to do it at any time. For each merged worktree it deletes the test
+`.agents/bin/workspace sweep` removes worktrees whose pull request has merged, also those of other
+sessions. `workspace new` never removes anything. For each merged worktree sweep deletes the test
 containers, networks and volumes, the worktree, the local branch, and the origin branch if GitHub
 hasn't already. It prints what it removed and why anything stayed.
 

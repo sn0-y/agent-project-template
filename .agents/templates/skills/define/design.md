@@ -10,5 +10,4 @@
    - Add stack traps to the notes in {{slug}}-verify.
 {{#ui}}4. **Build a clickable prototype** before planning any screen. Ask first which sites or apps the owner likes and why.
    - It has the main screen and one inner page, phone and desktop widths, every theme, movement and press feedback.
-   - Get it approved in the client users will have, such as the chat app, mail client or phone. A web page only counts for a web page.
-{{/ui}}
+   - Get it approved in the client users will have, such as the chat app, mail client or phone. A web page only counts for a web page.{{/ui}}

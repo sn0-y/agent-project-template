@@ -1,7 +1,7 @@
 """Remove worktrees whose pull request has merged, with their test services and branches.
 
 A worktree goes only when GitHub says its pull request merged, every local commit was in that pull
-request and nothing is uncommitted. Ignored files go with it. Used by .agents/bin/workspace sweep and new.
+request and nothing is uncommitted. Ignored files go with it. Used by .agents/bin/workspace sweep.
 """
 import json
 import subprocess
@@ -123,8 +123,8 @@ def remove(cfg, tree, branch, merged):
         return f"origin branch kept: {reason}"
 
 
-def sweep(cfg, started_in, quiet=False):
-    """Remove what has merged and print a line for each. With quiet, unmerged work gets no line. Never raises."""
+def sweep(cfg, started_in):
+    """Remove what has merged and print a line for each. Never raises."""
     trees = worktrees()
     main = cfg.get("default_branch", "main")
 
@@ -136,7 +136,7 @@ def sweep(cfg, started_in, quiet=False):
 
     with ThreadPoolExecutor(8) as pool:
         answers = list(pool.map(ask, trees))
-    ok, told = True, set()
+    ok = True
     for tree, (answer, reason) in zip(trees, answers):
         try:
             if not answer:
@@ -151,11 +151,6 @@ def sweep(cfg, started_in, quiet=False):
         except Keep as why:
             if isinstance(why, Broken):
                 ok = False
-                if quiet and str(why) in told:
-                    continue
-                told.add(str(why))
-            elif quiet and not answer:
-                continue
             print(f"kept {tree['worktree']}: {why}")
     sys.stdout.flush()
     return ok

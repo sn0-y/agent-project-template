@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Per-worktree test services and a credential-free environment for checks.
 
-  workspace new BRANCH PATH   sweep, then a linked worktree from the default branch, then setup
+  workspace new BRANCH PATH   a linked worktree from the default branch, then setup
   workspace setup             worktree hooks and this checkout's own services
   workspace check             hook path and service ports
   workspace fast [BASE]       task gate (before every commit)
@@ -35,8 +35,6 @@ def new(branch=None, path=None):
     if not branch or not path:
         die(__doc__)
     cfg = load()
-    if sweep(cfg, STARTED_IN, quiet=True):
-        tidy(cfg, quiet=True)
     main = cfg.get("default_branch", "main")
     start = main
     if git("remote", "get-url", "origin", check=False):
