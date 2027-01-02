@@ -29,7 +29,7 @@ Reviewing someone else's change? Read only [reviewer.md](reviewer.md). The rest 
 
 - Confirm each finding against the code before you change anything: reviewers can be wrong.
 - Fix the real ones, explain the others with evidence, and link deferred finding issues. Rerun checks and push.
-{{#review_rerun}}- Pushing does not start a new review: when your fixes are ready, comment {{review_rerun}} once for the final commit, and repeat until resolved.
+{{#review_rerun}}- Pushing does not start a new review: when your fixes are ready, comment {{review_rerun}} once for the final commit, and repeat until resolved. If the bot is out of reviews, send the fixes back to the independent reviewer instead.
 {{/review_rerun}}
 ## 4 · Hand over
 

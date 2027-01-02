@@ -17,7 +17,7 @@ Start only when the spec is frozen{{#ui}}, the prototype is approved{{/ui}} and 
 1. The scaffold, which proves both gates.
 2. A live check: deploy to a test environment and show one real result where its users meet it: a screen, a chat reply, or the output of a command or API call. Each later increment gets one too.
 3. Shared parts, then the tasks that use them. Musts come first so Coulds and Shoulds can be cut.
-4. With new or changed screens: a task that compares each one with the approved prototype, side by side. The owner sees its pictures before the last pull request to {{default_branch}} is handed over.
+4. With new or changed screens: a task that compares each one with the approved prototype, side by side. The owner looks at its pictures before the last pull request to {{default_branch}} is opened.
 5. Gate tasks, which depend on everything they verify, live checks included.
 
 **Needs the owner**

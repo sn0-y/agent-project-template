@@ -25,7 +25,8 @@ When asked what can run in parallel, answer with the table from .agents/bin/wave
 | --- | --- |
 | It is a bug, or something fails and you can't explain why | {{slug}}-debug before changing code |
 | It removes a feature | Also search the README, docs and skills for its name and commands |
-| You want to change agent tooling or the method | Note it for the retro, unless the milestone can't continue without it |
+| You want to change the method | Note it for the retro |
+| You want to change agent tooling | Note it for the retro, unless the milestone can't continue without it |
 | An owner input is missing | Use a placeholder at its final path and say so on the issue |
 | The milestone's due date passes | Stop and tell the integrator: scope is cut, the date does not move |
 | This is the milestone's final gate task | {{slug}}-converge first. If it finds gaps, release the claim and do those tasks first. In a build loop the lead runs it |
