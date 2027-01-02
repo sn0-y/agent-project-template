@@ -31,15 +31,18 @@ Run `.agents/bin/loop next` and do what it prints. It repeats that after every o
 
 - **Before any START,** read that worker's quota with {{slug}}-usage and record it with `loop usage`. Go on only if the START is still there.
 - **CHECK … (changed).** Update the scheduled check first: `schedule_task` with its `scheduledTaskId` and the `schedule` printed. It runs every {{loop_minutes}} minutes while there is work to watch, and once at the right time when everything waits for quota.
+- **START Build of the milestone's final gate task.** First run {{slug}}-converge on the loop branch. If it opens tasks, they block the gate: run `loop next` again instead of starting it.
 - **START Build.** Claim the issue, launch its thread with the builder brief, then run `loop build N WORKER THREAD PATH`. Leave out PATH if you don't know it.
 - **Builder finished.** Check that the pull request exists and targets the loop branch, then `loop built N PR`.
 - **START Review.** Launch a new thread with the reviewer brief, never one that was used before, then `loop review N WORKER THREAD`.
-- **START Recheck.** Send the recheck brief to the thread it names with `t3_thread_send`, then `loop review N WORKER THREAD`. If that thread is gone, launch a new one with the reviewer brief.
+- **START Recheck.** Send the recheck brief to the thread it names with `t3_thread_send`, then `loop review N WORKER THREAD`. If that thread is gone, or was stopped before it gave a verdict, launch a new one with the reviewer brief: nobody has read the whole change yet.
 - **Reviewer finished.** Put its verdict, model, commit and every finding in a pull request comment, so the review leaves a record. PASS: `loop merge N COMMIT` with the commit it reviewed. If checks are still running, wait for them with `watch_pull_request`. Findings: `loop fail N REASON`. One review decides: don't add a second opinion or a cross-check.
 - **START Fix.** Send the findings to the builder's thread with `t3_thread_send`. Then `loop build` again.
 - **A worker ended at its quota, START Resume, or anything with `instead of`.** Follow [recover.md](recover.md).
 - **WAIT.** End your turn. Finished workers and the check wake you. Never poll or sleep.
 - **FINISH,** or the owner tells you to stop. Follow [finish.md](finish.md).
+
+**A migration the owner generates** stays outside the loop: its schema and migration share one pull request to {{default_branch}}. Leave its `needs-owner` task and everything behind it alone. Once the owner has added the migration and it is merged, bring {{default_branch}} into the loop branch and carry on.
 
 Never ask the owner in the middle. If the spec doesn't answer something, use a placeholder when the task can go on, otherwise `loop park N REASON`, and carry on with the rest. Record your own quota with `loop usage lead` at every check. When it says you must rest, update the check as above and end your turn.
 

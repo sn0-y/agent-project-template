@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Close issues whose work has merged. .agents/bin/workspace sweep and new run this after removing worktrees.
+"""Close issues whose work has merged. .agents/bin/workspace sweep runs this after removing worktrees.
 
   python3 .agents/bin/leftovers.py [--dry-run]
 
@@ -106,7 +106,7 @@ def decide(issue, repo, main):
     return "keep", ""
 
 
-def tidy(cfg, dry_run=False, quiet=False):
+def tidy(cfg, dry_run=False):
     """Close what is finished and print a line for each. False if GitHub could not be asked. Never raises."""
     main, check = cfg.get("default_branch", "main"), []
     try:
@@ -141,9 +141,7 @@ def tidy(cfg, dry_run=False, quiet=False):
     except (Unavailable, ValueError, IndexError) as problem:
         print(f"issues not tidied: {problem}")
         return False
-    if check and quiet:
-        print(f"{len(check)} open issues may be finished: python3 .agents/bin/leftovers.py lists them")
-    elif check:
+    if check:
         print("Check these against the code, and close each one that is done with a comment that says why:")
         for issue, why in check:
             print(f"  #{issue['number']} {issue['title']}: {why}")

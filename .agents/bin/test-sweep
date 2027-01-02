@@ -122,14 +122,12 @@ gone newer; remote newer || fail "origin has commits that were never merged"
 grep -q volume-shared "$FAKE/resources" || fail "touched services of something else"
 [[ $(git branch --show-current) == main ]] && [[ -n $(git ls-remote origin refs/heads/main) ]] || fail "main checkout changed"
 
-# new sweeps first, stays quiet about work in progress, and works when GitHub can't be reached.
+# new only makes a worktree: it removes nothing, and works when GitHub can't be reached.
 work third; pr MERGED third
-out=$(.agents/bin/workspace new feat/fresh "$trees/fresh" 2>&1); gone third
+.agents/bin/workspace new feat/fresh "$trees/fresh" > /dev/null 2>&1 || fail "new failed"
 [[ -d $trees/fresh ]] || fail "new made no worktree"
-grep -q "/dirty:" <<< "$out" || fail "a merged worktree that stays needs a line"
-if grep -q "/open:" <<< "$out"; then fail "unmerged work needs no line in new"; fi
-work fourth; pr MERGED fourth; touch "$FAKE/gh-down"
-out=$(.agents/bin/workspace new feat/offline "$trees/offline" 2>&1); [[ $(grep -c "gh failed" <<< "$out") == 1 ]] || fail "say once that GitHub is unreachable: $out"
-[[ -d $trees/offline && -d $trees/fourth ]] || fail "new must work offline"
+[[ -d $trees/third ]] && branch third && grep -q -- "volume-third$" "$FAKE/resources" || fail "new removed a merged worktree"
+touch "$FAKE/gh-down"; .agents/bin/workspace new feat/offline "$trees/offline" > /dev/null 2>&1 || fail "new must work offline"
+[[ -d $trees/offline ]] || fail "new must work offline"
 rm "$FAKE/gh-down"; mkdir "$box/away"; (cd "$box/away"; rmdir "$box/away"; "$main/.agents/bin/workspace" sweep > /dev/null 2>&1) || fail "sweep must work from a deleted folder"
 echo "sweep OK"
